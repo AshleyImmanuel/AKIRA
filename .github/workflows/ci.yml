@@ -154,13 +154,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure CMake (Visual Studio 2022)
-        run: cmake -B build-msvc -G "Visual Studio 17 2022" -A x64
+      - name: Initialize MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake (MSVC + Ninja)
+        run: |
+          cmake -B build-msvc -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl `
+            -DCMAKE_CXX_COMPILER=cl
 
       - name: Build Release Targets
-        run: cmake --build build-msvc --config Release -- /m
+        run: cmake --build build-msvc -j
 
       - name: Run Core & Engine Unit Tests
         run: |
-          ctest --test-dir build-msvc -C Release --output-on-failure `
+          ctest --test-dir build-msvc --output-on-failure `
             -E "AkiraVerticalSliceTest|AkiraEditorTest"

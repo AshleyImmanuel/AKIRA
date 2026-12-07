@@ -113,6 +113,23 @@ void AcademyEngine::SetConceptNote(std::string_view conceptId, std::string_view 
     }
 }
 
+void AcademyEngine::ResetLearningProgress() {
+    for (auto& lesson : m_lessons) {
+        lesson.status = LessonStatus::NotStarted;
+        for (auto& cpt : lesson.concepts) {
+            cpt.bookmarked = false;
+            cpt.userNote.clear();
+        }
+    }
+    SaveProgress();
+}
+
+size_t AcademyEngine::GetCompletedLessonCount() const {
+    return static_cast<size_t>(std::count_if(
+        m_lessons.begin(), m_lessons.end(),
+        [](const Lesson& lesson) { return lesson.status == LessonStatus::Completed; }));
+}
+
 std::vector<Concept> AcademyEngine::GetBookmarkedConcepts() const {
     std::vector<Concept> result;
     for (const auto& [id, ptr] : m_conceptLookup) {
@@ -323,6 +340,73 @@ bool AcademyEngine::GenerateFirstStepsCapstone(std::filesystem::path targetDir) 
 
     scene::SceneSerializer serializer(&capstoneScene);
     serializer.Serialize((targetDir / "Scenes" / "FirstSteps.scene").generic_string());
+
+    const auto projectPath = targetDir / "project.akira";
+    if (!std::filesystem::exists(projectPath)) {
+        json projectJson;
+        projectJson["name"] = "FirstSteps";
+        projectJson["version"] = "1.0.0";
+        projectJson["engine_version"] = "0.1.0";
+        projectJson["start_scene"] = "Scenes/FirstSteps.scene";
+        projectJson["window"] = {
+            {"width", 960},
+            {"height", 540},
+            {"title", "First Steps - AKIRA Platformer"},
+            {"vsync", true}
+        };
+
+        std::ofstream projectFile(projectPath);
+        if (!projectFile.is_open()) {
+            core::Logger::Error("Failed to write capstone project manifest: {}", projectPath.string());
+            return false;
+        }
+        projectFile << projectJson.dump(4) << "\n";
+    }
+
+    const auto scriptPath = targetDir / "Scripts" / "PlayerController.hpp";
+    if (!std::filesystem::exists(scriptPath)) {
+        std::ofstream scriptFile(scriptPath);
+        if (!scriptFile.is_open()) {
+            core::Logger::Error("Failed to write capstone starter script: {}", scriptPath.string());
+            return false;
+        }
+        scriptFile << R"(#pragma once
+
+#include "akira/scene/Entity.hpp"
+#include "akira/scene/Components.hpp"
+#include "akira/platform/Input.hpp"
+#include "akira/audio/AudioEngine.hpp"
+#include "akira/core/Log.hpp"
+
+namespace akira::scripts {
+
+class PlayerController {
+public:
+    static void Update(scene::Entity player, float dt, bool moveLeft, bool moveRight, bool jumpPressed) {
+        if (!player.IsValid() || !player.HasComponent<scene::Rigidbody2DComponent>()) return;
+
+        auto& rb = player.GetComponent<scene::Rigidbody2DComponent>();
+        constexpr float moveSpeed = 220.0f;
+        constexpr float jumpImpulse = 420.0f;
+
+        if (moveLeft) {
+            rb.linearVelocity.x = -moveSpeed;
+        } else if (moveRight) {
+            rb.linearVelocity.x = moveSpeed;
+        } else {
+            rb.linearVelocity.x *= 0.85f;
+        }
+
+        if (jumpPressed && std::abs(rb.linearVelocity.y) < 2.0f) {
+            rb.linearVelocity.y = jumpImpulse;
+            audio::AudioEngine::PlayEffect(audio::SoundEffect::Jump);
+        }
+    }
+};
+
+} // namespace akira::scripts
+)";
+    }
 
     core::Logger::Info("Generated First Steps platformer capstone project at: {}", targetDir.string());
     return true;

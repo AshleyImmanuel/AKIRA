@@ -1,5 +1,7 @@
 #include "akira/academy/AcademyEngine.hpp"
 #include "akira/core/Log.hpp"
+#include "akira/core/json.hpp"
+#include <fstream>
 #include <iostream>
 #include <cstdlib>
 
@@ -42,11 +44,48 @@ int main() {
     auto searchNoteHits = academy.SearchConcepts("Arrow keys");
     Expect(!searchNoteHits.empty(), "SearchConcepts should match user notes");
 
+    // Verify Lesson progress tracking & reset
+    Expect(academy.GetCompletedLessonCount() == 0, "Initially zero lessons should be completed");
+    academy.SetLessonStatus(0, academy::LessonStatus::Completed);
+    academy.SetLessonStatus(1, academy::LessonStatus::InProgress);
+    academy.SetLessonStatus(4, academy::LessonStatus::Completed);
+    Expect(academy.GetCompletedLessonCount() == 2, "Completed lesson count should equal 2");
+
     // Generate Capstone Project
     std::filesystem::path capstoneDir = testDir / "CapstoneGame";
     bool capOk = academy.GenerateFirstStepsCapstone(capstoneDir);
     Expect(capOk, "Capstone generation should succeed");
     Expect(std::filesystem::exists(capstoneDir / "Scenes" / "FirstSteps.scene"), "FirstSteps.scene should exist");
+    Expect(std::filesystem::exists(capstoneDir / "project.akira"), "project.akira should exist");
+    Expect(std::filesystem::exists(capstoneDir / "Scripts" / "PlayerController.hpp"),
+           "Scripts/PlayerController.hpp should exist");
+
+    {
+        std::ifstream projStream(capstoneDir / "project.akira");
+        Expect(projStream.is_open(), "project.akira should be readable");
+        nlohmann::ordered_json projJson = nlohmann::ordered_json::parse(projStream);
+        Expect(projJson.value("name", "") == "FirstSteps", "project.akira name mismatch");
+        Expect(projJson.value("start_scene", "") == "Scenes/FirstSteps.scene",
+               "project.akira start_scene mismatch");
+    }
+
+    // Reset learning progress and verify both memory and persisted state
+    academy.ResetLearningProgress();
+    Expect(academy.GetCompletedLessonCount() == 0, "Completed lesson count should be 0 after reset");
+    Expect(academy.GetBookmarkedConcepts().empty(), "Bookmarked concepts should be cleared after reset");
+    for (const auto& lesson : academy.GetLessons()) {
+        Expect(lesson.status == academy::LessonStatus::NotStarted,
+               "All lessons should be NotStarted after reset");
+        for (const auto& cpt : lesson.concepts) {
+            Expect(!cpt.bookmarked, "All concept bookmarks should be cleared after reset");
+            Expect(cpt.userNote.empty(), "All concept notes should be cleared after reset");
+        }
+    }
+
+    academy::AcademyEngine reloaded;
+    Expect(reloaded.Initialize(testDir), "Reloaded academy initialization should succeed");
+    Expect(reloaded.GetCompletedLessonCount() == 0, "Persisted completed count should be 0 after reset");
+    Expect(reloaded.GetBookmarkedConcepts().empty(), "Persisted bookmarks should be empty after reset");
 
     // Clean up temporary test files
     std::filesystem::remove_all(testDir);

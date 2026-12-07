@@ -15,11 +15,15 @@
 #include "akira/audio/AudioEngine.hpp"
 #include "akira/scripting/ScriptEngine.hpp"
 
+#include <algorithm>
+#include <utility>
 #include <iostream>
 #include <fstream>
 #include <filesystem>
 #include <string_view>
+#include <unordered_map>
 #include <charconv>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 
@@ -196,6 +200,75 @@ RuntimeConfig LoadRuntimeConfig(const char* argv0) {
     return cfg;
 }
 
+uint16_t GlyphBits3x5(char ch) {
+    char u = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    switch (u) {
+        case '0': return 0b111'101'101'101'111;
+        case '1': return 0b010'110'010'010'111;
+        case '2': return 0b111'001'111'100'111;
+        case '3': return 0b111'001'111'001'111;
+        case '4': return 0b101'101'111'001'001;
+        case '5': return 0b111'100'111'001'111;
+        case '6': return 0b111'100'111'101'111;
+        case '7': return 0b111'001'001'001'001;
+        case '8': return 0b111'101'111'101'111;
+        case '9': return 0b111'101'111'001'111;
+        case 'A': return 0b010'101'111'101'101;
+        case 'B': return 0b110'101'110'101'110;
+        case 'C': return 0b111'100'100'100'111;
+        case 'D': return 0b110'101'101'101'110;
+        case 'E': return 0b111'100'110'100'111;
+        case 'F': return 0b111'100'110'100'100;
+        case 'G': return 0b111'100'101'101'111;
+        case 'H': return 0b101'101'111'101'101;
+        case 'I': return 0b111'010'010'010'111;
+        case 'J': return 0b001'001'001'101'111;
+        case 'K': return 0b101'101'110'101'101;
+        case 'L': return 0b100'100'100'100'111;
+        case 'M': return 0b101'111'101'101'101;
+        case 'N': return 0b111'101'101'101'101;
+        case 'O': return 0b111'101'101'101'111;
+        case 'P': return 0b111'101'111'100'100;
+        case 'Q': return 0b111'101'101'111'001;
+        case 'R': return 0b110'101'110'101'101;
+        case 'S': return 0b111'100'111'001'111;
+        case 'T': return 0b111'010'010'010'010;
+        case 'U': return 0b101'101'101'101'111;
+        case 'V': return 0b101'101'101'101'010;
+        case 'W': return 0b101'101'101'111'101;
+        case 'X': return 0b101'101'010'101'101;
+        case 'Y': return 0b101'101'010'010'010;
+        case 'Z': return 0b111'001'010'100'111;
+        case ':': return 0b000'010'000'010'000;
+        case '!': return 0b010'010'010'000'010;
+        case '-': return 0b000'000'111'000'000;
+        default:  return 0;
+    }
+}
+
+void DrawHudText(renderer::SpriteRenderer& renderer, const std::string& text,
+                 float startX, float startY, float pixelSize, const core::Color4& color) {
+    float cursorX = startX;
+    for (char ch : text) {
+        if (ch == ' ') {
+            cursorX += pixelSize * 4.0f;
+            continue;
+        }
+        uint16_t bits = GlyphBits3x5(ch);
+        for (int row = 0; row < 5; ++row) {
+            for (int col = 0; col < 3; ++col) {
+                int bitIdx = (4 - row) * 3 + (2 - col);
+                if (bits & (1u << bitIdx)) {
+                    float px = cursorX + (col + 0.5f) * pixelSize;
+                    float py = startY - (row + 0.5f) * pixelSize;
+                    renderer.DrawQuad({px, py}, {pixelSize, pixelSize}, color);
+                }
+            }
+        }
+        cursorX += pixelSize * 4.0f;
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -272,26 +345,59 @@ int main(int argc, char* argv[]) {
     idleClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.25f, ""});
     idleClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.25f, ""});
     animPlayer.AddClip(idleClip);
+
+    renderer::AnimationClip runClip("Run", true);
+    runClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.12f, ""});
+    runClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.12f, ""});
+    animPlayer.AddClip(runClip);
+
     animPlayer.Play("Idle");
+    bool facingLeft = false;
 
     // 6. Load Scene from game_config / project or build default level
     scene::Scene scene;
-    if (!rtConfig.startScenePath.empty() && std::filesystem::exists(rtConfig.startScenePath)) {
-        scene::SceneSerializer serializer(&scene);
-        if (serializer.Deserialize(rtConfig.startScenePath.string())) {
-            core::Logger::Info("Loaded scene: {}", rtConfig.startScenePath.string());
+    auto loadLevelIntoScene = [&](scene::Scene& targetScene) {
+        targetScene = scene::Scene();
+        if (!rtConfig.startScenePath.empty() && std::filesystem::exists(rtConfig.startScenePath)) {
+            scene::SceneSerializer serializer(&targetScene);
+            if (serializer.Deserialize(rtConfig.startScenePath.string())) {
+                core::Logger::Info("Loaded scene: {}", rtConfig.startScenePath.string());
+            }
         }
-    }
+        if (targetScene.GetEntityCount() == 0) {
+            BuildDefaultFirstStepsScene(targetScene);
+            core::Logger::Info("Populated default First Steps platformer scene");
+        }
+        scene::Entity p = targetScene.FindEntityByTag("Player");
+        if (p.IsValid() && !p.HasComponent<scene::ScriptComponent>()) {
+            p.AddComponent<scene::ScriptComponent>("PlayerController");
+        }
+    };
 
-    if (scene.GetEntityCount() == 0) {
-        BuildDefaultFirstStepsScene(scene);
-        core::Logger::Info("Populated default First Steps platformer scene");
-    }
+    loadLevelIntoScene(scene);
+
+    std::unordered_map<std::string, rhi::Texture2D> runtimeTextures;
+    std::filesystem::path assetSearchRoot = rtConfig.startScenePath.empty()
+        ? std::filesystem::current_path()
+        : rtConfig.startScenePath.parent_path().parent_path();
+    auto resolveRuntimeTexture = [&](const std::string& textureAssetId) -> const rhi::Texture2D* {
+        if (textureAssetId.empty()) return nullptr;
+        auto it = runtimeTextures.find(textureAssetId);
+        if (it != runtimeTextures.end()) {
+            return it->second.IsValid() ? &it->second : nullptr;
+        }
+        std::filesystem::path candidate = assetSearchRoot / textureAssetId;
+        if (!std::filesystem::exists(candidate)) candidate = assetSearchRoot / "Assets" / textureAssetId;
+        if (!std::filesystem::exists(candidate)) candidate = std::filesystem::path(textureAssetId);
+        if (!std::filesystem::exists(candidate)) return nullptr;
+
+        rhi::Texture2D tex;
+        if (!tex.LoadFromBmpFile(candidate, rhi::TextureFilter::Nearest)) return nullptr;
+        auto [inserted, _] = runtimeTextures.emplace(textureAssetId, std::move(tex));
+        return &inserted->second;
+    };
 
     scene::Entity player = scene.FindEntityByTag("Player");
-    if (player.IsValid() && !player.HasComponent<scene::ScriptComponent>()) {
-        player.AddComponent<scene::ScriptComponent>("PlayerController");
-    }
 
     scripting::ScriptEngine::Initialize(&scene, &window);
     scripting::ScriptEngine::RegisterScriptClass("PlayerController", []() {
@@ -305,6 +411,7 @@ int main(int argc, char* argv[]) {
     // Wireframe Debugger
     renderer::Debugger debugger;
     bool prevF1Down = false;
+    bool prevRDown = false;
 
     // Physics Callbacks
     int collectibleCount = 0;
@@ -323,20 +430,21 @@ int main(int argc, char* argv[]) {
 
         scene::Entity activePlayer = (a.GetTag() == "Player") ? a : b;
         scene::Entity other = (a.GetTag() == "Player") ? b : a;
+        const std::string& otherTag = other.GetTag();
 
-        if (other.GetTag() == "Gem") {
+        if (otherTag == "Gem" || otherTag == "CollectibleGem") {
             collectibleCount++;
             audio::AudioEngine::PlayEffect(audio::SoundEffect::Collect);
             core::Logger::Info("Collected Gem! Total score: {}", collectibleCount);
             scene.DestroyEntity(other);
-        } else if (other.GetTag() == "Spikes") {
+        } else if (otherTag == "Spikes" || otherTag == "HazardSpikes") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::HazardHit);
             core::Logger::Info("Hit hazard! Respawning player...");
             activePlayer.GetComponent<scene::TransformComponent>().position = respawnPoint;
             if (activePlayer.HasComponent<scene::Rigidbody2DComponent>()) {
                 activePlayer.GetComponent<scene::Rigidbody2DComponent>().linearVelocity = {0.0f, 0.0f};
             }
-        } else if (other.GetTag() == "Goal" && !gameWon) {
+        } else if ((otherTag == "Goal" || otherTag == "GoalExit") && !gameWon) {
             gameWon = true;
             audio::AudioEngine::PlayEffect(audio::SoundEffect::LevelWin);
             core::Logger::Info("VICTORY! Level completed with {} collectibles!", collectibleCount);
@@ -344,7 +452,7 @@ int main(int argc, char* argv[]) {
     });
 
     core::Timer timer;
-    core::Logger::Info("Entering main game loop. Controls: A/D/Arrows to move, Space to Jump, F1 for Collider Debug, Esc to Quit.");
+    core::Logger::Info("Entering main game loop. Controls: A/D/Arrows to move, Space to Jump, R to Restart, F1 for Collider Debug, Esc to Quit.");
 
     // 7. Main Simulation Loop
     while (window.PollEvents()) {
@@ -362,9 +470,36 @@ int main(int argc, char* argv[]) {
         }
         prevF1Down = f1Down;
 
+        bool rDown = window.IsKeyDown(platform::KeyCode::R);
+        if (rDown && !prevRDown) {
+            scripting::ScriptEngine::OnSceneStop(scene);
+            physics.ResetState();
+            loadLevelIntoScene(scene);
+            collectibleCount = 0;
+            gameWon = false;
+            player = scene.FindEntityByTag("Player");
+            facingLeft = false;
+            animPlayer.Play("Idle");
+            if (player.IsValid() && player.HasComponent<scene::TransformComponent>()) {
+                respawnPoint = player.GetComponent<scene::TransformComponent>().position;
+            }
+            scripting::ScriptEngine::OnSceneStart(scene);
+            core::Logger::Info("Level restarted");
+        }
+        prevRDown = rDown;
+
         // Script update, Physics step, Animation update
         scripting::ScriptEngine::OnSceneUpdate(scene, dt);
         physics.Step(scene, dt);
+        if (player.IsValid() && player.HasComponent<scene::Rigidbody2DComponent>()) {
+            float vx = player.GetComponent<scene::Rigidbody2DComponent>().linearVelocity.x;
+            if (vx < -5.0f) {
+                facingLeft = true;
+            } else if (vx > 5.0f) {
+                facingLeft = false;
+            }
+            animPlayer.Play(std::abs(vx) > 5.0f ? "Run" : "Idle");
+        }
         animPlayer.Update(dt);
 
         // Viewport and Camera Projection
@@ -397,6 +532,7 @@ int main(int argc, char* argv[]) {
         );
 
         // Render Frame
+        renderer.ResetStats();
         renderer.Clear(clearCol);
         renderer.Begin(projection);
 
@@ -404,19 +540,59 @@ int main(int argc, char* argv[]) {
         renderer.DrawSprite(camPos, {halfW * 2.0f, halfH * 2.0f}, gridTexture,
                             core::Color4{0.4f, 0.4f, 0.45f, 1.0f});
 
-        // 2. Render Scene Entities
-        for (auto& entity : scene.GetAllEntities()) {
+        // 2. Render Scene Entities (sorted by SpriteRendererComponent::sortingLayer)
+        struct RuntimeDrawItem {
+            scene::Entity entity;
+            int sortingLayer{0};
+        };
+        std::vector<RuntimeDrawItem> drawQueue;
+        auto allEntities = scene.GetAllEntities();
+        drawQueue.reserve(allEntities.size());
+        for (auto& entity : allEntities) {
             if (!entity.HasComponent<scene::TransformComponent>()) continue;
+            int layer = entity.HasComponent<scene::SpriteRendererComponent>()
+                            ? entity.GetComponent<scene::SpriteRendererComponent>().sortingLayer
+                            : 0;
+            drawQueue.push_back({entity, layer});
+        }
+        std::stable_sort(drawQueue.begin(), drawQueue.end(), [](const RuntimeDrawItem& a, const RuntimeDrawItem& b) {
+            return a.sortingLayer < b.sortingLayer;
+        });
+
+        for (auto& item : drawQueue) {
+            scene::Entity& entity = item.entity;
             const auto& tc = entity.GetComponent<scene::TransformComponent>();
 
             if (entity.GetTag() == "Player") {
-                renderer.DrawSprite(tc.position, tc.scale, heroTexture, core::Color4::White());
+                const rhi::Texture2D* tex = &heroTexture;
+                core::Color4 tint = core::Color4::White();
+                if (entity.HasComponent<scene::SpriteRendererComponent>()) {
+                    const auto& sc = entity.GetComponent<scene::SpriteRendererComponent>();
+                    tint = sc.color;
+                    if (const rhi::Texture2D* customTex = resolveRuntimeTexture(sc.textureAssetId)) {
+                        tex = customTex;
+                    }
+                }
+                core::Vec2 uvMin{0.0f, 0.0f};
+                core::Vec2 uvMax{1.0f, 1.0f};
+                if (const renderer::AnimationFrame* frame = animPlayer.GetCurrentFrame()) {
+                    uvMin = frame->uvMin;
+                    uvMax = frame->uvMax;
+                }
+                if (facingLeft) {
+                    std::swap(uvMin.x, uvMax.x);
+                }
+                renderer.DrawSpriteRegion(tc.position, tc.scale, uvMin, uvMax, *tex, tint, tc.rotation);
                 continue;
             }
 
             if (!entity.HasComponent<scene::SpriteRendererComponent>()) continue;
             const auto& sc = entity.GetComponent<scene::SpriteRendererComponent>();
-            renderer.DrawQuad(tc.position, tc.scale, sc.color);
+            if (const rhi::Texture2D* tex = resolveRuntimeTexture(sc.textureAssetId)) {
+                renderer.DrawSprite(tc.position, tc.scale, *tex, sc.color, tc.rotation);
+            } else {
+                renderer.DrawQuad(tc.position, tc.scale, sc.color, tc.rotation);
+            }
         }
 
         // 3. Debug Wireframes
@@ -433,6 +609,23 @@ int main(int argc, char* argv[]) {
         }
 
         renderer.End();
+
+        // 4. Lightweight Screen-Space HUD Overlay
+        core::Mat4 hudProj = core::Mat4::Orthographic(0.0f, static_cast<float>(w), 0.0f, static_cast<float>(h), -1.0f, 1.0f);
+        renderer.Begin(hudProj);
+        float hudTop = static_cast<float>(h) - 16.0f;
+        renderer.DrawQuad({112.0f, hudTop - 10.0f}, {204.0f, 28.0f}, core::Color4{0.05f, 0.06f, 0.09f, 0.78f});
+        DrawHudText(renderer, "GEMS: " + std::to_string(collectibleCount), 22.0f, hudTop, 3.0f, core::Color4{1.0f, 0.85f, 0.15f, 1.0f});
+        DrawHudText(renderer, "R: RESET", 122.0f, hudTop, 3.0f, core::Color4{0.75f, 0.82f, 0.90f, 1.0f});
+
+        if (gameWon) {
+            float cx = static_cast<float>(w) * 0.5f;
+            float cy = static_cast<float>(h) * 0.65f;
+            renderer.DrawQuad({cx, cy}, {440.0f, 64.0f}, core::Color4{0.06f, 0.12f, 0.20f, 0.90f});
+            DrawHudText(renderer, "YOU WIN! PRESS R TO RESTART", cx - 196.0f, cy + 10.0f, 3.5f, core::Color4{0.40f, 0.92f, 0.55f, 1.0f});
+        }
+        renderer.End();
+
         window.SwapBuffers();
 
         if (testMode && timer.FrameCount() >= maxTestFrames) {
@@ -446,6 +639,7 @@ int main(int argc, char* argv[]) {
     core::Logger::Info("Releasing engine resources...");
     scripting::ScriptEngine::OnSceneStop(scene);
     scripting::ScriptEngine::Shutdown();
+    runtimeTextures.clear();
     heroTexture.Destroy();
     gridTexture.Destroy();
     renderer.Shutdown();

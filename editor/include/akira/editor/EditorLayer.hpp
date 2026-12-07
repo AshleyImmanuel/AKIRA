@@ -20,6 +20,8 @@
 #include <deque>
 #include <memory>
 #include <filesystem>
+#include <unordered_map>
+#include <unordered_set>
 
 struct ImFont;
 
@@ -103,7 +105,7 @@ public:
 
     [[nodiscard]] float GetLeftPanelWidth() const { return m_leftPanelWidth; }
     [[nodiscard]] float GetRightPanelWidth() const { return m_rightPanelWidth; }
-    [[nodiscard]] float GetBottomPanelHeight() const { return m_bottomPanelHeight; }
+    [[nodiscard]] float GetBottomPanelHeight() const { return m_bottomCollapsed ? 32.0f : m_bottomPanelHeight; }
     [[nodiscard]] float GetTopOffset() const { return 60.0f; }
     [[nodiscard]] float GetViewportToolstripHeight() const { return 30.0f; }
     [[nodiscard]] float GetStatusBarHeight() const { return 24.0f; }
@@ -129,12 +131,17 @@ private:
     void RenderConsolePanel();
     void RenderAssetBrowserPanel(scene::Scene& activeScene);
     void RenderSpriteStudioPanel();
+    void RenderTileStudioPanel(scene::Scene& activeScene);
     void RenderAcademyPanel();
     void RenderScriptWorkspace();
     void RenderAcademyWorkspace();
 
     // Helpers
     const char* GetEntityIcon(scene::Entity& entity);
+    const rhi::Texture2D* ResolveTextureAsset(const std::string& textureAssetId);
+    scene::Entity DuplicateEntity(scene::Scene& activeScene, scene::Entity source);
+    bool IsEntityHidden(uint64_t uuid) const { return m_hiddenEntities.find(uuid) != m_hiddenEntities.end(); }
+    bool IsEntityLocked(uint64_t uuid) const { return m_lockedEntities.find(uuid) != m_lockedEntities.end(); }
     void SaveActiveScene(scene::Scene& activeScene);
     void LoadSceneFromPath(scene::Scene& activeScene, const std::filesystem::path& scenePath);
 
@@ -165,9 +172,13 @@ private:
     renderer::Debugger m_debugger;
 
     // Layout proportions (pixels)
-    float m_leftPanelWidth{250.0f};
-    float m_rightPanelWidth{310.0f};
-    float m_bottomPanelHeight{190.0f};
+    float m_leftPanelWidth{260.0f};
+    float m_rightPanelWidth{320.0f};
+    float m_bottomPanelHeight{195.0f};
+    bool m_bottomCollapsed{false};
+    bool m_sceneDirty{false};
+    std::unordered_set<uint64_t> m_hiddenEntities;
+    std::unordered_set<uint64_t> m_lockedEntities;
 
     // Bottom panel active tab
     int m_bottomTab{0}; // 0=Console, 1=SpriteStudio, 2=Academy
@@ -188,8 +199,9 @@ private:
     ImFont* m_fontBold{nullptr};
     ImFont* m_fontCode{nullptr};
 
-    // Procedural Assets
+    // Procedural & Project Assets
     rhi::Texture2D m_heroTexture;
+    std::unordered_map<std::string, rhi::Texture2D> m_textureCache;
 
     // Sprite Studio state
     renderer::SpriteStudio m_spriteStudio{16, 16};
@@ -201,10 +213,16 @@ private:
     // FileSystem & Script Workspace state
     std::filesystem::path m_projectRoot{"projects/FirstSteps"};
     std::filesystem::path m_activeScenePath{"projects/FirstSteps/Scenes/FirstSteps.scene"};
+    char m_newProjectName[64]{"MyPlatformer"};
     std::vector<ProjectFileEntry> m_projectFiles;
     std::filesystem::path m_openScriptPath;
     std::string m_scriptEditBuffer;
     bool m_scriptDirty{false};
+
+    // Tile Studio state
+    renderer::Tilemap m_tilemap{16, 6, 32.0f};
+    int m_tileBrush{1}; // 0=Erase, 1=Ground, 2=Hazard, 3=Collectible
+    core::Vec2 m_tilemapOrigin{-256.0f, -160.0f};
 
     // Academy UI state
     academy::AcademyEngine m_academy;

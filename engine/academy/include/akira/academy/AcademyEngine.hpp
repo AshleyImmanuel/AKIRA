@@ -1,6 +1,7 @@
 #pragma once
 
 #include "akira/scene/Scene.hpp"
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,7 +46,9 @@ public:
     void SetLessonStatus(uint32_t index, LessonStatus status);
     void SetConceptBookmark(std::string_view conceptId, bool bookmarked);
     void SetConceptNote(std::string_view conceptId, std::string_view note);
+    void ResetLearningProgress();
 
+    [[nodiscard]] size_t GetCompletedLessonCount() const;
     [[nodiscard]] std::vector<Concept> GetBookmarkedConcepts() const;
     [[nodiscard]] std::vector<Concept> SearchConcepts(std::string_view query) const;
 

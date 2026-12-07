@@ -236,18 +236,19 @@ int main(int argc, char* argv[]) {
         scene::Entity other = (a.GetTag() == "Player") ? b : a;
         scene::Entity player = (a.GetTag() == "Player") ? a : b;
 
-        if (other.GetTag() == "Gem") {
+        const std::string& otherTag = other.GetTag();
+        if (otherTag == "Gem" || otherTag == "CollectibleGem") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::Collect);
             editor::EditorLayer::PushLog("Collected Gem in Editor Play Mode!", 0);
             activeScene.DestroyEntity(other);
-        } else if (other.GetTag() == "Spikes") {
+        } else if (otherTag == "Spikes" || otherTag == "HazardSpikes") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::HazardHit);
             editor::EditorLayer::PushLog("Hit hazard in Editor Play Mode! Respawning...", 1);
             player.GetComponent<scene::TransformComponent>().position = {0.0f, -40.0f};
             if (player.HasComponent<scene::Rigidbody2DComponent>()) {
                 player.GetComponent<scene::Rigidbody2DComponent>().linearVelocity = {0.0f, 0.0f};
             }
-        } else if (other.GetTag() == "Goal") {
+        } else if (otherTag == "Goal" || otherTag == "GoalExit") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::LevelWin);
             editor::EditorLayer::PushLog("Reached Goal in Editor Play Mode! Victory!", 0);
         }
@@ -316,6 +317,8 @@ int main(int argc, char* argv[]) {
             }
 
             physics.Step(activeScene, dt);
+        } else {
+            physics.ResetState();
         }
 
         editorLayer.HandleInput(activeScene, glW, glH);
@@ -333,6 +336,7 @@ int main(int argc, char* argv[]) {
             rhi::glClearColor(0.125f, 0.137f, 0.165f, 1.0f);
             rhi::glClear(rhi::GL_COLOR_BUFFER_BIT);
 
+            renderer.ResetStats();
             renderer.Begin(projection);
             editorLayer.RenderSceneBackdrop(renderer, glW, glH);
             editorLayer.RenderSceneEntities(activeScene, renderer);

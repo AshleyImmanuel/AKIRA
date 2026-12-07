@@ -10,6 +10,7 @@
 #include "akira/scene/SceneSerializer.hpp"
 #include "akira/physics/PhysicsEngine2D.hpp"
 #include "akira/audio/AudioEngine.hpp"
+#include "akira/scripting/ScriptEngine.hpp"
 #include "akira/editor/EditorLayer.hpp"
 
 #include "imgui.h"
@@ -18,10 +19,49 @@
 #include <iostream>
 #include <string_view>
 #include <charconv>
+#include <cmath>
+#include <cstring>
 
 using namespace akira;
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+namespace {
+
+class EditorPlayerController : public scripting::ScriptInstance {
+public:
+    void OnUpdate(float /*deltaTime*/) override {
+        scene::Entity player = GetEntity();
+        if (!player.IsValid() || !player.HasComponent<scene::Rigidbody2DComponent>()) return;
+
+        uint64_t id = static_cast<uint64_t>(player.GetUUID());
+        float vx = 0.0f;
+        float vy = 0.0f;
+        scripting::Akira_Entity_GetVelocity(id, &vx, &vy);
+
+        if (scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::A)) ||
+            scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Left))) {
+            vx = -220.0f;
+        } else if (scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::D)) ||
+                   scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Right))) {
+            vx = 220.0f;
+        } else {
+            vx *= 0.85f;
+        }
+
+        if ((scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Space)) ||
+             scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::W)) ||
+             scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Up))) &&
+            std::abs(vy) < 2.0f) {
+            vy = 420.0f;
+            audio::AudioEngine::PlayEffect(audio::SoundEffect::Jump);
+        }
+
+        scripting::Akira_Entity_SetVelocity(id, vx, vy);
+    }
+};
+
+} // namespace
 
 static void BuildDefaultPlatformerLevel(scene::Scene& scene) {
     // Player Entity
@@ -40,6 +80,7 @@ static void BuildDefaultPlatformerLevel(scene::Scene& scene) {
     pBc.size = {48.0f, 48.0f};
 
     player.AddComponent<scene::SpriteRendererComponent>(core::Color4{0.2f, 0.6f, 1.0f, 1.0f});
+    player.AddComponent<scene::ScriptComponent>("PlayerController");
 
     // Ground Platform
     scene::Entity ground = scene.CreateEntity("Ground");
@@ -116,7 +157,7 @@ int main(int argc, char* argv[]) {
             core::Logger::Info("Editor test mode enabled: Will run {} frames and exit cleanly", maxTestFrames);
         } else if (arg == "--frames" && i + 1 < argc) {
             testMode = true;
-            std::from_chars(argv[i + 1], argv[i + 1] + strlen(argv[i + 1]), maxTestFrames);
+            std::from_chars(argv[i + 1], argv[i + 1] + std::strlen(argv[i + 1]), maxTestFrames);
             i++;
         } else if (arg == "--help") {
             std::cout << "AKIRA Engine Native Editor\n"
@@ -181,6 +222,11 @@ int main(int argc, char* argv[]) {
     physics::PhysicsEngine2D physics;
     physics.SetGravity({0.0f, -980.0f});
 
+    scripting::ScriptEngine::Initialize(&activeScene, &window);
+    scripting::ScriptEngine::RegisterScriptClass("PlayerController", []() {
+        return std::make_unique<EditorPlayerController>();
+    });
+
     physics.SetOnTriggerEnter([&](const physics::CollisionEvent& ev) {
         scene::Entity a = activeScene.FindEntityByUUID(ev.entityA);
         scene::Entity b = activeScene.FindEntityByUUID(ev.entityB);
@@ -192,18 +238,18 @@ int main(int argc, char* argv[]) {
 
         if (other.GetTag() == "Gem") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::Collect);
-            core::Logger::Info("Collected Gem in Editor Play Mode!");
+            editor::EditorLayer::PushLog("Collected Gem in Editor Play Mode!", 0);
             activeScene.DestroyEntity(other);
         } else if (other.GetTag() == "Spikes") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::HazardHit);
-            core::Logger::Info("Hit hazard in Editor Play Mode! Respawning...");
+            editor::EditorLayer::PushLog("Hit hazard in Editor Play Mode! Respawning...", 1);
             player.GetComponent<scene::TransformComponent>().position = {0.0f, -40.0f};
             if (player.HasComponent<scene::Rigidbody2DComponent>()) {
                 player.GetComponent<scene::Rigidbody2DComponent>().linearVelocity = {0.0f, 0.0f};
             }
         } else if (other.GetTag() == "Goal") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::LevelWin);
-            core::Logger::Info("Reached Goal in Editor Play Mode! Victory!");
+            editor::EditorLayer::PushLog("Reached Goal in Editor Play Mode! Victory!", 0);
         }
     });
 
@@ -213,7 +259,6 @@ int main(int argc, char* argv[]) {
         core::Logger::Info("Loaded First Steps platformer scene into editor");
     }
 
-    // If scene was empty or missing on disk, build default platformer level geometry
     if (activeScene.GetEntityCount() == 0) {
         BuildDefaultPlatformerLevel(activeScene);
         core::Logger::Info("Populated active scene with default First Steps platformer geometry");
@@ -246,30 +291,33 @@ int main(int argc, char* argv[]) {
         uint32_t glW = static_cast<uint32_t>(vpW);
         uint32_t glH = static_cast<uint32_t>(vpH);
 
-        // If PlayMode is active in editor, process player controls & step physics
+        // If PlayMode is active in editor, run scripts (with fallback controls) & step physics
         if (editorLayer.IsPlayMode()) {
-            scene::Entity player = activeScene.FindEntityByTag("Player");
-            if (player.IsValid() && player.HasComponent<scene::Rigidbody2DComponent>()) {
-                auto& rb = player.GetComponent<scene::Rigidbody2DComponent>();
-                float moveSpeed = 220.0f;
-                if (window.IsKeyDown(platform::KeyCode::A) || window.IsKeyDown(platform::KeyCode::Left)) {
-                    rb.linearVelocity.x = -moveSpeed;
-                } else if (window.IsKeyDown(platform::KeyCode::D) || window.IsKeyDown(platform::KeyCode::Right)) {
-                    rb.linearVelocity.x = moveSpeed;
-                } else {
-                    rb.linearVelocity.x *= 0.85f;
-                }
+            if (scripting::ScriptEngine::GetActiveInstanceCount() > 0) {
+                scripting::ScriptEngine::OnSceneUpdate(activeScene, dt);
+            } else {
+                scene::Entity player = activeScene.FindEntityByTag("Player");
+                if (player.IsValid() && player.HasComponent<scene::Rigidbody2DComponent>()) {
+                    auto& rb = player.GetComponent<scene::Rigidbody2DComponent>();
+                    float moveSpeed = 220.0f;
+                    if (window.IsKeyDown(platform::KeyCode::A) || window.IsKeyDown(platform::KeyCode::Left)) {
+                        rb.linearVelocity.x = -moveSpeed;
+                    } else if (window.IsKeyDown(platform::KeyCode::D) || window.IsKeyDown(platform::KeyCode::Right)) {
+                        rb.linearVelocity.x = moveSpeed;
+                    } else {
+                        rb.linearVelocity.x *= 0.85f;
+                    }
 
-                if ((window.IsKeyDown(platform::KeyCode::Space) || window.IsKeyDown(platform::KeyCode::W) || window.IsKeyDown(platform::KeyCode::Up)) && std::abs(rb.linearVelocity.y) < 2.0f) {
-                    rb.linearVelocity.y = 420.0f;
-                    audio::AudioEngine::PlayEffect(audio::SoundEffect::Jump);
+                    if ((window.IsKeyDown(platform::KeyCode::Space) || window.IsKeyDown(platform::KeyCode::W) || window.IsKeyDown(platform::KeyCode::Up)) && std::abs(rb.linearVelocity.y) < 2.0f) {
+                        rb.linearVelocity.y = 420.0f;
+                        audio::AudioEngine::PlayEffect(audio::SoundEffect::Jump);
+                    }
                 }
             }
 
             physics.Step(activeScene, dt);
         }
 
-        // Viewport navigation and camera controls mapped directly to sub-viewport
         editorLayer.HandleInput(activeScene, glW, glH);
         core::Mat4 projection = editorLayer.GetCameraProjection(glW, glH);
 
@@ -282,14 +330,13 @@ int main(int argc, char* argv[]) {
             renderer.SetViewport(glX, glY, glW, glH);
             renderer.SetScissor(glX, glY, glW, glH);
 
-            // Godot 4 Viewport Canvas background
             rhi::glClearColor(0.125f, 0.137f, 0.165f, 1.0f);
             rhi::glClear(rhi::GL_COLOR_BUFFER_BIT);
 
             renderer.Begin(projection);
             editorLayer.RenderSceneBackdrop(renderer, glW, glH);
             editorLayer.RenderSceneEntities(activeScene, renderer);
-            editorLayer.RenderSceneGizmos(renderer);
+            editorLayer.RenderSceneGizmos(activeScene, renderer);
             renderer.End();
 
             renderer.DisableScissor();
@@ -311,6 +358,7 @@ int main(int argc, char* argv[]) {
 
     // 8. Clean Teardown
     core::Logger::Info("Releasing editor resources...");
+    scripting::ScriptEngine::Shutdown();
     editorLayer.Shutdown();
     renderer.Shutdown();
     audio::AudioEngine::Shutdown();

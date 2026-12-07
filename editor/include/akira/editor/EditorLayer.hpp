@@ -7,6 +7,7 @@
 #include "akira/renderer/SpriteRenderer.hpp"
 #include "akira/renderer/SpriteStudio.hpp"
 #include "akira/renderer/Tilemap.hpp"
+#include "akira/renderer/Debugger.hpp"
 #include "akira/academy/AcademyEngine.hpp"
 
 #if defined(_WIN32)
@@ -36,11 +37,25 @@ enum class WorkspaceMode {
     Academy
 };
 
+enum class TransformTool {
+    Select = 0,
+    Move,
+    Rotate,
+    Scale
+};
+
 // Circular log buffer for the Console panel
 struct LogEntry {
     std::string message;
     int level; // 0 = info, 1 = warn, 2 = error
     std::string timestamp;
+};
+
+struct ProjectFileEntry {
+    std::filesystem::path fullPath;
+    std::string relativePath;
+    std::string filename;
+    std::string extension;
 };
 
 class EditorLayer {
@@ -58,7 +73,19 @@ public:
     void HandleInput(scene::Scene& activeScene, uint32_t viewportWidth, uint32_t viewportHeight);
     void RenderSceneBackdrop(renderer::SpriteRenderer& renderer, uint32_t vpW, uint32_t vpH);
     void RenderSceneEntities(scene::Scene& activeScene, renderer::SpriteRenderer& renderer);
-    void RenderSceneGizmos(renderer::SpriteRenderer& renderer);
+    void RenderSceneGizmos(scene::Scene& activeScene, renderer::SpriteRenderer& renderer);
+
+    void StartPlayMode(scene::Scene& activeScene);
+    void StopPlayMode(scene::Scene& activeScene);
+
+    void PushUndoSnapshot(scene::Scene& activeScene);
+    void Undo(scene::Scene& activeScene);
+    void Redo(scene::Scene& activeScene);
+    [[nodiscard]] bool CanUndo() const { return !m_undoStack.empty(); }
+    [[nodiscard]] bool CanRedo() const { return !m_redoStack.empty(); }
+
+    void RefreshProjectFiles();
+    void OpenFileInScriptWorkspace(const std::filesystem::path& filePath);
 
     [[nodiscard]] core::Mat4 GetCameraProjection(uint32_t viewportWidth, uint32_t viewportHeight) const;
     [[nodiscard]] core::Vec2 GetCameraPosition() const { return m_cameraPosition; }
@@ -90,7 +117,7 @@ private:
     // Main layout regions
     void RenderMenuBar(scene::Scene& activeScene);
     void RenderToolbar(scene::Scene& activeScene);
-    void RenderViewportToolstrip(float x, float y, float width);
+    void RenderViewportToolstrip(scene::Scene& activeScene, float x, float y, float width);
     void RenderLeftPanel(scene::Scene& activeScene);
     void RenderRightPanel(scene::Scene& activeScene);
     void RenderBottomPanel(scene::Scene& activeScene);
@@ -108,17 +135,34 @@ private:
 
     // Helpers
     const char* GetEntityIcon(scene::Entity& entity);
+    void SaveActiveScene(scene::Scene& activeScene);
+    void LoadSceneFromPath(scene::Scene& activeScene, const std::filesystem::path& scenePath);
 
     SimulationState m_simState{SimulationState::Edit};
     WorkspaceMode m_currentWorkspace{WorkspaceMode::TwoD};
+    TransformTool m_transformTool{TransformTool::Select};
     scene::Entity m_selectedEntity;
     std::string m_sceneSnapshot;
 
-    // Camera state
+    // Undo / Redo history
+    std::vector<std::string> m_undoStack;
+    std::vector<std::string> m_redoStack;
+    bool m_isDraggingEntity{false};
+    core::Vec2 m_dragStartWorld{0.0f, 0.0f};
+    core::Vec2 m_dragStartPos{0.0f, 0.0f};
+    core::Vec2 m_dragStartScale{1.0f, 1.0f};
+    float m_dragStartRot{0.0f};
+    std::string m_dragPreSnapshot;
+
+    // Camera & Viewport state
     core::Vec2 m_cameraPosition{0.0f, 0.0f};
     float m_cameraZoom{1.0f};
     bool m_showGrid{true};
     bool m_showSafeFrame{true};
+    bool m_showColliders{true};
+    bool m_snapEnabled{false};
+    float m_snapStep{16.0f};
+    renderer::Debugger m_debugger;
 
     // Layout proportions (pixels)
     float m_leftPanelWidth{250.0f};
@@ -126,7 +170,7 @@ private:
     float m_bottomPanelHeight{190.0f};
 
     // Bottom panel active tab
-    int m_bottomTab{0}; // 0=Console, 1=Assets, 2=SpriteStudio, 3=Academy
+    int m_bottomTab{0}; // 0=Console, 1=SpriteStudio, 2=Academy
 
     // Search filters
     char m_hierarchyFilter[64]{""};
@@ -147,12 +191,26 @@ private:
     // Procedural Assets
     rhi::Texture2D m_heroTexture;
 
-    // Tools
+    // Sprite Studio state
     renderer::SpriteStudio m_spriteStudio{16, 16};
+    renderer::DrawTool m_studioTool{renderer::DrawTool::Pencil};
+    bool m_studioSymmetry{false};
     core::Color4 m_studioDrawColor{1.0f, 1.0f, 1.0f, 1.0f};
+    char m_studioExportName[64]{"custom_sprite.bmp"};
 
-    academy::AcademyEngine m_academy;
+    // FileSystem & Script Workspace state
     std::filesystem::path m_projectRoot{"projects/FirstSteps"};
+    std::filesystem::path m_activeScenePath{"projects/FirstSteps/Scenes/FirstSteps.scene"};
+    std::vector<ProjectFileEntry> m_projectFiles;
+    std::filesystem::path m_openScriptPath;
+    std::string m_scriptEditBuffer;
+    bool m_scriptDirty{false};
+
+    // Academy UI state
+    academy::AcademyEngine m_academy;
+    char m_academySearch[64]{""};
+    bool m_academyBookmarksOnly{false};
+
     bool m_initialized{false};
     float m_fps{0.0f};
     float m_ramMB{0.0f};

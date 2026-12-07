@@ -164,6 +164,9 @@ bool SceneSerializer::DeserializeFromString(std::string_view jsonString) {
                 if (b.contains("size") && b["size"].is_array() && b["size"].size() >= 2) {
                     bc.size = {b["size"][0].get<float>(), b["size"][1].get<float>()};
                 }
+                if (b.contains("offset") && b["offset"].is_array() && b["offset"].size() >= 2) {
+                    bc.offset = {b["offset"][0].get<float>(), b["offset"][1].get<float>()};
+                }
                 bc.density = b.value("density", 1.0f);
                 bc.friction = b.value("friction", 0.2f);
                 bc.restitution = b.value("restitution", 0.0f);
@@ -172,7 +175,8 @@ bool SceneSerializer::DeserializeFromString(std::string_view jsonString) {
 
             if (eJson.contains("script")) {
                 const auto& sc = eJson["script"];
-                entity.AddComponent<ScriptComponent>(sc.value("class_name", ""));
+                auto& comp = entity.AddComponent<ScriptComponent>(sc.value("class_name", ""));
+                comp.enabled = sc.value("enabled", true);
             }
         }
 

@@ -218,6 +218,7 @@ target_link_libraries(AkiraScripting PUBLIC
     AkiraCore
     AkiraScene
     AkiraPlatform
+    AkiraAudio
 )
 
 # ==============================================================================

@@ -80,6 +80,24 @@ int main() {
     Expect(std::abs(vx - 100.0f) < 0.01f && std::abs(vy + 25.0f) < 0.01f,
            "Akira_Entity_GetVelocity and SetVelocity should update linearVelocity");
 
+    uint64_t moverId = static_cast<uint64_t>(mover.GetUUID());
+    scripting::Akira_Entity_SetRotation(moverId, 33.5f);
+    Expect(std::abs(scripting::Akira_Entity_GetRotation(moverId) - 33.5f) < 0.01f,
+           "Akira_Entity_SetRotation/GetRotation should round-trip angle");
+
+    Expect(scripting::Akira_Entity_FindByTag("Mover") == moverId,
+           "Akira_Entity_FindByTag should find Mover entity");
+    Expect(scripting::Akira_Entity_FindByTag("MissingTag") == 0,
+           "Akira_Entity_FindByTag should return 0 for missing tag");
+
+    scripting::Akira_Audio_PlayEffect(0);
+
+    scene::Entity tempTarget = scene.CreateEntity("TempTarget");
+    uint64_t tempId = static_cast<uint64_t>(tempTarget.GetUUID());
+    scripting::Akira_Entity_Destroy(tempId);
+    Expect(!scene.FindEntityByUUID(core::UUID(tempId)).IsValid(),
+           "Akira_Entity_Destroy should remove target entity from scene");
+
     Expect(!scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Space)),
            "Akira_Input_IsKeyDown should safely return false with null window");
 

@@ -34,6 +34,10 @@ int main() {
     pbc.offset = {4.0f, -2.0f};
     auto& psc = player.AddComponent<ScriptComponent>("PlayerController");
     psc.enabled = false;
+    auto& pas = player.AddComponent<AudioSourceComponent>(1, true);
+    pas.volume = 0.75f;
+    auto& pap = player.AddComponent<AnimationPlayerComponent>("Run", 0.12f, true);
+    pap.playing = false;
 
     Entity ground = scene->CreateEntity("GroundPlatform");
     ground.GetComponent<TransformComponent>().position = {0.0f, -100.0f};
@@ -78,6 +82,16 @@ int main() {
     const auto& loadedSc = loadedPlayer.GetComponent<ScriptComponent>();
     Expect(loadedSc.className == "PlayerController" && !loadedSc.enabled,
            "Loaded Script enabled flag mismatch");
+
+    Expect(loadedPlayer.HasComponent<AudioSourceComponent>(), "Loaded player must have AudioSourceComponent");
+    const auto& loadedAs = loadedPlayer.GetComponent<AudioSourceComponent>();
+    Expect(loadedAs.soundEffect == 1 && loadedAs.playOnStart && std::abs(loadedAs.volume - 0.75f) < 0.001f,
+           "Loaded AudioSourceComponent mismatch");
+
+    Expect(loadedPlayer.HasComponent<AnimationPlayerComponent>(), "Loaded player must have AnimationPlayerComponent");
+    const auto& loadedAp = loadedPlayer.GetComponent<AnimationPlayerComponent>();
+    Expect(loadedAp.defaultClip == "Run" && std::abs(loadedAp.frameDuration - 0.12f) < 0.001f && !loadedAp.playing,
+           "Loaded AnimationPlayerComponent mismatch");
 
     Entity loadedCam = loadedScene->FindEntityByTag("MainCamera");
     Expect(loadedCam.IsValid() && loadedCam.HasComponent<Camera2DComponent>(), "Loaded camera must exist");

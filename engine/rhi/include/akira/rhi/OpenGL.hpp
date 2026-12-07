@@ -121,6 +121,7 @@ using PFNGLDISABLEPROC               = void (APIENTRY *)(GLenum cap);
 using PFNGLBLENDFUNCPROC             = void (APIENTRY *)(GLenum sfactor, GLenum dfactor);
 using PFNGLDRAWELEMENTSPROC          = void (APIENTRY *)(GLenum mode, GLsizei count, GLenum type, const void *indices);
 using PFNGLDRAWARRAYSPROC            = void (APIENTRY *)(GLenum mode, GLint first, GLsizei count);
+using PFNGLREADPIXELSPROC            = void (APIENTRY *)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels);
 
 using PFNWGLCREATECONTEXTATTRIBSARBPROC = HGLRC (WINAPI *)(HDC hDC, HGLRC hShareContext, const int *attribList);
 using PFNWGLSWAPINTERVALEXTPROC      = BOOL (WINAPI *)(int interval);
@@ -175,6 +176,7 @@ extern PFNGLDISABLEPROC                glDisable;
 extern PFNGLBLENDFUNCPROC              glBlendFunc;
 extern PFNGLDRAWELEMENTSPROC           glDrawElements;
 extern PFNGLDRAWARRAYSPROC             glDrawArrays;
+extern PFNGLREADPIXELSPROC             glReadPixels;
 
 extern PFNWGLCREATECONTEXTATTRIBSARBPROC wglCreateContextAttribsARB;
 extern PFNWGLSWAPINTERVALEXTPROC       wglSwapIntervalEXT;

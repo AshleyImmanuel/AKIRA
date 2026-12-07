@@ -15,6 +15,15 @@ enum class DrawTool {
     EyeDropper
 };
 
+enum class StudioPreset {
+    Circle,
+    Gem,
+    Crate,
+    Tree,
+    Rock,
+    Cloud
+};
+
 class SpriteStudio {
 public:
     SpriteStudio(uint32_t width = 16, uint32_t height = 16);
@@ -27,6 +36,7 @@ public:
 
     void UseTool(DrawTool tool, uint32_t x, uint32_t y, const core::Color4& color);
     void FloodFill(uint32_t x, uint32_t y, const core::Color4& newColor);
+    void GeneratePreset(StudioPreset preset, const core::Color4& primaryColor);
 
     void SetSymmetryHorizontal(bool enabled) { m_symmetryHorizontal = enabled; }
     [[nodiscard]] bool IsSymmetryHorizontal() const { return m_symmetryHorizontal; }

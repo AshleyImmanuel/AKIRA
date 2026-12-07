@@ -73,6 +73,26 @@ bool Prefab::SavePrefab(Entity entity, const std::filesystem::path& filePath) {
         };
     }
 
+    if (entity.HasComponent<AudioSourceComponent>()) {
+        const auto& ac = entity.GetComponent<AudioSourceComponent>();
+        root["audio_source"] = {
+            {"sound_effect", ac.soundEffect},
+            {"volume", ac.volume},
+            {"play_on_start", ac.playOnStart},
+            {"loop", ac.loop}
+        };
+    }
+
+    if (entity.HasComponent<AnimationPlayerComponent>()) {
+        const auto& ap = entity.GetComponent<AnimationPlayerComponent>();
+        root["animation_player"] = {
+            {"default_clip", ap.defaultClip},
+            {"frame_duration", ap.frameDuration},
+            {"playing", ap.playing},
+            {"loop", ap.loop}
+        };
+    }
+
     std::filesystem::create_directories(filePath.parent_path());
     std::ofstream file(filePath);
     if (!file.is_open()) return false;
@@ -170,6 +190,24 @@ Entity Prefab::InstantiateFromString(Scene& scene, std::string_view jsonString) 
             const auto& sc = root["script"];
             auto& comp = entity.AddComponent<ScriptComponent>(sc.value("class_name", ""));
             comp.enabled = sc.value("enabled", true);
+        }
+
+        if (root.contains("audio_source")) {
+            const auto& a = root["audio_source"];
+            auto& comp = entity.AddComponent<AudioSourceComponent>();
+            comp.soundEffect = a.value("sound_effect", 0);
+            comp.volume = a.value("volume", 1.0f);
+            comp.playOnStart = a.value("play_on_start", false);
+            comp.loop = a.value("loop", false);
+        }
+
+        if (root.contains("animation_player")) {
+            const auto& ap = root["animation_player"];
+            auto& comp = entity.AddComponent<AnimationPlayerComponent>();
+            comp.defaultClip = ap.value("default_clip", "Idle");
+            comp.frameDuration = ap.value("frame_duration", 0.25f);
+            comp.playing = ap.value("playing", true);
+            comp.loop = ap.value("loop", true);
         }
 
         core::Logger::Info("Instantiated prefab entity '{}' (UUID: {})", tag, entity.GetUUID().ToString());

@@ -41,6 +41,14 @@ void TestSpriteStudio() {
     studio.SetSymmetryHorizontal(false);
     studio.UseTool(renderer::DrawTool::Fill, 0, 0, blue);
     Expect(ColorNear(studio.GetPixel(4, 4), blue), "FloodFill should fill empty canvas region");
+
+    studio.Resize(16, 16);
+    studio.GeneratePreset(renderer::StudioPreset::Circle, red);
+    Expect(ColorNear(studio.GetPixel(8, 8), red), "Circle preset must fill center pixel");
+    Expect(studio.GetPixel(0, 0).a < 0.01f, "Circle preset corners must remain transparent");
+
+    studio.GeneratePreset(renderer::StudioPreset::Tree, blue);
+    Expect(studio.GetPixel(8, 14).a > 0.9f, "Tree preset must generate trunk at bottom center");
 }
 
 void TestTilemap() {

@@ -376,6 +376,18 @@ int main(int argc, char* argv[]) {
 
     loadLevelIntoScene(scene);
 
+    auto triggerSceneStartAudio = [&]() {
+        for (auto& ent : scene.GetAllEntities()) {
+            if (ent.HasComponent<scene::AudioSourceComponent>()) {
+                const auto& ac = ent.GetComponent<scene::AudioSourceComponent>();
+                if (ac.playOnStart && ac.soundEffect >= 0 && ac.soundEffect <= 3) {
+                    audio::AudioEngine::PlayEffect(static_cast<audio::SoundEffect>(ac.soundEffect));
+                }
+            }
+        }
+    };
+    triggerSceneStartAudio();
+
     std::unordered_map<std::string, rhi::Texture2D> runtimeTextures;
     std::filesystem::path assetSearchRoot = rtConfig.startScenePath.empty()
         ? std::filesystem::current_path()
@@ -475,6 +487,18 @@ int main(int argc, char* argv[]) {
             scripting::ScriptEngine::OnSceneStop(scene);
             physics.ResetState();
             loadLevelIntoScene(scene);
+
+    auto triggerSceneStartAudio = [&]() {
+        for (auto& ent : scene.GetAllEntities()) {
+            if (ent.HasComponent<scene::AudioSourceComponent>()) {
+                const auto& ac = ent.GetComponent<scene::AudioSourceComponent>();
+                if (ac.playOnStart && ac.soundEffect >= 0 && ac.soundEffect <= 3) {
+                    audio::AudioEngine::PlayEffect(static_cast<audio::SoundEffect>(ac.soundEffect));
+                }
+            }
+        }
+    };
+    triggerSceneStartAudio();
             collectibleCount = 0;
             gameWon = false;
             player = scene.FindEntityByTag("Player");
@@ -484,6 +508,7 @@ int main(int argc, char* argv[]) {
                 respawnPoint = player.GetComponent<scene::TransformComponent>().position;
             }
             scripting::ScriptEngine::OnSceneStart(scene);
+            triggerSceneStartAudio();
             core::Logger::Info("Level restarted");
         }
         prevRDown = rDown;

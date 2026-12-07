@@ -98,5 +98,27 @@ struct ScriptComponent {
     explicit ScriptComponent(std::string in_className) : className(std::move(in_className)) {}
 };
 
+struct AudioSourceComponent {
+    int soundEffect{0}; // 0=Jump, 1=Collect, 2=HazardHit, 3=LevelWin
+    float volume{1.0f};
+    bool playOnStart{false};
+    bool loop{false};
+
+    AudioSourceComponent() = default;
+    explicit AudioSourceComponent(int in_effect, bool in_playOnStart = false)
+        : soundEffect(in_effect), playOnStart(in_playOnStart) {}
+};
+
+struct AnimationPlayerComponent {
+    std::string defaultClip{"Idle"};
+    float frameDuration{0.25f};
+    bool playing{true};
+    bool loop{true};
+
+    AnimationPlayerComponent() = default;
+    explicit AnimationPlayerComponent(std::string in_clip, float in_frameDur = 0.25f, bool in_loop = true)
+        : defaultClip(std::move(in_clip)), frameDuration(in_frameDur), loop(in_loop) {}
+};
+
 } // namespace akira::scene
 

@@ -54,6 +54,7 @@ PFNGLDISABLEPROC                glDisable                = nullptr;
 PFNGLBLENDFUNCPROC              glBlendFunc              = nullptr;
 PFNGLDRAWELEMENTSPROC           glDrawElements           = nullptr;
 PFNGLDRAWARRAYSPROC             glDrawArrays             = nullptr;
+PFNGLREADPIXELSPROC             glReadPixels             = nullptr;
 
 PFNWGLCREATECONTEXTATTRIBSARBPROC wglCreateContextAttribsARB = nullptr;
 PFNWGLSWAPINTERVALEXTPROC       wglSwapIntervalEXT       = nullptr;
@@ -205,6 +206,7 @@ bool LoadOpenGLFunctions() {
     LOAD_PROC(PFNGLBLENDFUNCPROC, glBlendFunc);
     LOAD_PROC(PFNGLDRAWELEMENTSPROC, glDrawElements);
     LOAD_PROC(PFNGLDRAWARRAYSPROC, glDrawArrays);
+    LOAD_PROC(PFNGLREADPIXELSPROC, glReadPixels);
 
 #undef LOAD_PROC
 

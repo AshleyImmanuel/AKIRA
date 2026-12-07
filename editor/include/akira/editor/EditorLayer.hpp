@@ -94,7 +94,7 @@ public:
     void SetCameraPosition(const core::Vec2& pos) { m_cameraPosition = pos; }
     [[nodiscard]] float GetCameraZoom() const { return m_cameraZoom; }
     void SetCameraZoom(float zoom) { m_cameraZoom = zoom; }
-    void ResetCamera() { m_cameraPosition = {0.0f, 0.0f}; m_cameraZoom = 1.0f; }
+    void ResetCamera() { m_cameraPosition = {0.0f, 0.0f}; m_cameraZoom = 0.68f; }
 
     [[nodiscard]] SimulationState GetSimulationState() const { return m_simState; }
     void SetSimulationState(SimulationState state) { m_simState = state; }
@@ -163,7 +163,7 @@ private:
 
     // Camera & Viewport state
     core::Vec2 m_cameraPosition{0.0f, 0.0f};
-    float m_cameraZoom{1.0f};
+    float m_cameraZoom{0.68f};
     bool m_showGrid{true};
     bool m_showSafeFrame{true};
     bool m_showColliders{true};

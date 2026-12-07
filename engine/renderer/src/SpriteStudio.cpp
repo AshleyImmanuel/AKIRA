@@ -1,4 +1,6 @@
 #include "akira/renderer/SpriteStudio.hpp"
+#include <algorithm>
+#include <cmath>
 #include <queue>
 
 namespace akira::renderer {
@@ -116,6 +118,90 @@ rhi::Texture2D SpriteStudio::ExportToTexture() const {
     rhi::Texture2D texture;
     texture.LoadFromMemory(m_width, m_height, m_rgbaPixels, rhi::TextureFilter::Nearest);
     return texture;
+}
+
+void SpriteStudio::GeneratePreset(StudioPreset preset, const core::Color4& primaryColor) {
+    if (m_width == 0 || m_height == 0) return;
+
+    const bool prevSym = m_symmetryHorizontal;
+    m_symmetryHorizontal = false;
+    Clear({0.0f, 0.0f, 0.0f, 0.0f});
+
+    const float cx = (static_cast<float>(m_width) - 1.0f) * 0.5f;
+    const float cy = (static_cast<float>(m_height) - 1.0f) * 0.5f;
+    const float rx = std::max(1.0f, static_cast<float>(m_width) * 0.42f);
+    const float ry = std::max(1.0f, static_cast<float>(m_height) * 0.42f);
+
+    for (uint32_t y = 0; y < m_height; ++y) {
+        for (uint32_t x = 0; x < m_width; ++x) {
+            float dx = (static_cast<float>(x) - cx) / rx;
+            float dy = (static_cast<float>(y) - cy) / ry;
+
+            switch (preset) {
+                case StudioPreset::Circle: {
+                    if (dx * dx + dy * dy <= 1.0f) {
+                        SetPixel(x, y, primaryColor);
+                    }
+                    break;
+                }
+                case StudioPreset::Gem: {
+                    float d = std::abs(dx) + std::abs(dy);
+                    if (d <= 0.45f) {
+                        SetPixel(x, y, {1.0f, 0.98f, 0.70f, 1.0f});
+                    } else if (d <= 1.0f) {
+                        SetPixel(x, y, {0.96f, 0.80f, 0.16f, 1.0f});
+                    }
+                    break;
+                }
+                case StudioPreset::Crate: {
+                    bool border = (x == 0 || y == 0 || x + 1 == m_width || y + 1 == m_height);
+                    bool diag = (x == y || x + y + 1 == m_width);
+                    if (border || diag) {
+                        SetPixel(x, y, {0.42f, 0.26f, 0.14f, 1.0f});
+                    } else {
+                        SetPixel(x, y, {0.68f, 0.46f, 0.25f, 1.0f});
+                    }
+                    break;
+                }
+                case StudioPreset::Tree: {
+                    bool inTrunk = (std::abs(dx) <= 0.22f && dy >= 0.15f && dy <= 1.0f);
+                    float canopyDist = dx * dx + (dy + 0.28f) * (dy + 0.28f);
+                    if (canopyDist <= 0.52f) {
+                        bool highlight = (dx < 0.0f && dy < -0.25f);
+                        SetPixel(x, y, highlight ? core::Color4{0.34f, 0.80f, 0.44f, 1.0f}
+                                                 : core::Color4{0.20f, 0.56f, 0.30f, 1.0f});
+                    } else if (inTrunk) {
+                        SetPixel(x, y, {0.46f, 0.29f, 0.16f, 1.0f});
+                    }
+                    break;
+                }
+                case StudioPreset::Rock: {
+                    float d = dx * dx * 0.9f + (dy - 0.15f) * (dy - 0.15f) * 1.25f;
+                    if (d <= 0.95f && y >= m_height / 4) {
+                        bool top = (dy < 0.05f);
+                        SetPixel(x, y, top ? core::Color4{0.58f, 0.62f, 0.68f, 1.0f}
+                                           : core::Color4{0.38f, 0.42f, 0.48f, 1.0f});
+                    }
+                    break;
+                }
+                case StudioPreset::Cloud: {
+                    auto inCircle = [&](float ox, float oy, float rad) {
+                        float ax = dx - ox;
+                        float ay = dy - oy;
+                        return ax * ax + ay * ay <= rad * rad;
+                    };
+                    if (inCircle(-0.35f, 0.10f, 0.45f) ||
+                        inCircle(0.0f, -0.10f, 0.55f) ||
+                        inCircle(0.38f, 0.12f, 0.42f)) {
+                        SetPixel(x, y, {0.93f, 0.96f, 1.0f, 1.0f});
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    m_symmetryHorizontal = prevSym;
 }
 
 } // namespace akira::renderer

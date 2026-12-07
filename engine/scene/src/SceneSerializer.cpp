@@ -87,6 +87,26 @@ std::string SceneSerializer::SerializeToString() {
             };
         }
 
+        if (entity.HasComponent<AudioSourceComponent>()) {
+            const auto& ac = entity.GetComponent<AudioSourceComponent>();
+            eJson["audio_source"] = {
+                {"sound_effect", ac.soundEffect},
+                {"volume", ac.volume},
+                {"play_on_start", ac.playOnStart},
+                {"loop", ac.loop}
+            };
+        }
+
+        if (entity.HasComponent<AnimationPlayerComponent>()) {
+            const auto& ap = entity.GetComponent<AnimationPlayerComponent>();
+            eJson["animation_player"] = {
+                {"default_clip", ap.defaultClip},
+                {"frame_duration", ap.frameDuration},
+                {"playing", ap.playing},
+                {"loop", ap.loop}
+            };
+        }
+
         entitiesJson.push_back(eJson);
     }
 
@@ -185,6 +205,24 @@ bool SceneSerializer::DeserializeFromString(std::string_view jsonString) {
                 const auto& sc = eJson["script"];
                 auto& comp = entity.AddComponent<ScriptComponent>(sc.value("class_name", ""));
                 comp.enabled = sc.value("enabled", true);
+            }
+
+            if (eJson.contains("audio_source")) {
+                const auto& a = eJson["audio_source"];
+                auto& comp = entity.AddComponent<AudioSourceComponent>();
+                comp.soundEffect = a.value("sound_effect", 0);
+                comp.volume = a.value("volume", 1.0f);
+                comp.playOnStart = a.value("play_on_start", false);
+                comp.loop = a.value("loop", false);
+            }
+
+            if (eJson.contains("animation_player")) {
+                const auto& ap = eJson["animation_player"];
+                auto& comp = entity.AddComponent<AnimationPlayerComponent>();
+                comp.defaultClip = ap.value("default_clip", "Idle");
+                comp.frameDuration = ap.value("frame_duration", 0.25f);
+                comp.playing = ap.value("playing", true);
+                comp.loop = ap.value("loop", true);
             }
         }
 

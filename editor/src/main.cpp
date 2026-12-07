@@ -17,6 +17,9 @@
 #include "backends/imgui_impl_win32.h"
 
 #include <iostream>
+#include <fstream>
+#include <vector>
+#include <filesystem>
 #include <string_view>
 #include <charconv>
 #include <cmath>
@@ -149,6 +152,7 @@ int main(int argc, char* argv[]) {
 
     bool testMode = false;
     uint32_t maxTestFrames = 60;
+    std::string screenshotPath;
 
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
@@ -159,14 +163,17 @@ int main(int argc, char* argv[]) {
             testMode = true;
             std::from_chars(argv[i + 1], argv[i + 1] + std::strlen(argv[i + 1]), maxTestFrames);
             i++;
+        } else if (arg == "--screenshot" && i + 1 < argc) {
+            screenshotPath = argv[++i];
         } else if (arg == "--help") {
             std::cout << "AKIRA Engine Native Editor\n"
                       << "Usage:\n"
                       << "  AkiraEditor [options]\n\n"
                       << "Options:\n"
-                      << "  --test-mode         Run for 60 frames and exit cleanly with code 0\n"
-                      << "  --frames <count>    Run for <count> frames and exit\n"
-                      << "  --help              Display this information\n";
+                      << "  --test-mode              Run for 60 frames and exit cleanly with code 0\n"
+                      << "  --frames <count>         Run for <count> frames and exit\n"
+                      << "  --screenshot <path.bmp>  Capture editor framebuffer before exit\n"
+                      << "  --help                   Display this information\n";
             return 0;
         }
     }
@@ -265,6 +272,10 @@ int main(int argc, char* argv[]) {
         core::Logger::Info("Populated active scene with default First Steps platformer geometry");
     }
 
+    if (scene::Entity initialPlayer = activeScene.FindEntityByTag("Player"); initialPlayer.IsValid()) {
+        editorLayer.SetSelectedEntity(initialPlayer);
+    }
+
     core::Timer timer;
     core::Logger::Info("Entering editor main loop.");
 
@@ -355,6 +366,36 @@ int main(int argc, char* argv[]) {
         window.SwapBuffers();
 
         if (testMode && timer.FrameCount() >= maxTestFrames) {
+            if (!screenshotPath.empty() && w > 0 && h > 0) {
+                std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4, 0);
+                rhi::glReadPixels(0, 0, static_cast<rhi::GLsizei>(w), static_cast<rhi::GLsizei>(h),
+                                  rhi::GL_RGBA, rhi::GL_UNSIGNED_BYTE, pixels.data());
+                std::filesystem::path outBmp(screenshotPath);
+                std::error_code ec;
+                if (outBmp.has_parent_path()) std::filesystem::create_directories(outBmp.parent_path(), ec);
+                std::ofstream f(outBmp, std::ios::binary);
+                if (f.is_open()) {
+                    uint32_t dataSize = w * h * 4;
+                    uint32_t fileSize = 54 + dataSize;
+                    auto w16 = [&](uint16_t v) {
+                        uint8_t b[2] = {static_cast<uint8_t>(v & 0xFF), static_cast<uint8_t>((v >> 8) & 0xFF)};
+                        f.write(reinterpret_cast<const char*>(b), 2);
+                    };
+                    auto w32 = [&](uint32_t v) {
+                        uint8_t b[4] = {static_cast<uint8_t>(v & 0xFF), static_cast<uint8_t>((v >> 8) & 0xFF),
+                                        static_cast<uint8_t>((v >> 16) & 0xFF), static_cast<uint8_t>((v >> 24) & 0xFF)};
+                        f.write(reinterpret_cast<const char*>(b), 4);
+                    };
+                    f.write("BM", 2); w32(fileSize); w16(0); w16(0); w32(54);
+                    w32(40); w32(w); w32(h); w16(1); w16(32); w32(0); w32(dataSize);
+                    w32(2835); w32(2835); w32(0); w32(0);
+                    for (size_t i = 0; i < dataSize; i += 4) {
+                        uint8_t bgra[4] = {pixels[i + 2], pixels[i + 1], pixels[i + 0], 255};
+                        f.write(reinterpret_cast<const char*>(bgra), 4);
+                    }
+                    core::Logger::Info("Captured editor screenshot: {}", outBmp.string());
+                }
+            }
             core::Logger::Info("Editor test mode completed {} frames successfully", timer.FrameCount());
             break;
         }

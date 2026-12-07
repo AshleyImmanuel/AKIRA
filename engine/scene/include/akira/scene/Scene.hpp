@@ -21,6 +21,8 @@ struct EntityRecord {
     std::optional<Rigidbody2DComponent> rigidbody;
     std::optional<BoxCollider2DComponent> boxCollider;
     std::optional<ScriptComponent> script;
+    std::optional<AudioSourceComponent> audioSource;
+    std::optional<AnimationPlayerComponent> animationPlayer;
 };
 
 class Scene {
@@ -99,6 +101,12 @@ T& Entity::AddComponent(Args&&... args) {
     } else if constexpr (std::is_same_v<T, ScriptComponent>) {
         rec->script.emplace(std::forward<Args>(args)...);
         return *rec->script;
+    } else if constexpr (std::is_same_v<T, AudioSourceComponent>) {
+        rec->audioSource.emplace(std::forward<Args>(args)...);
+        return *rec->audioSource;
+    } else if constexpr (std::is_same_v<T, AnimationPlayerComponent>) {
+        rec->animationPlayer.emplace(std::forward<Args>(args)...);
+        return *rec->animationPlayer;
     } else {
         static_assert(!sizeof(T), "Unsupported component type in AddComponent");
     }
@@ -132,6 +140,12 @@ T& Entity::GetComponent() {
     } else if constexpr (std::is_same_v<T, ScriptComponent>) {
         if (!rec->script) throw std::runtime_error("Entity missing ScriptComponent");
         return *rec->script;
+    } else if constexpr (std::is_same_v<T, AudioSourceComponent>) {
+        if (!rec->audioSource) throw std::runtime_error("Entity missing AudioSourceComponent");
+        return *rec->audioSource;
+    } else if constexpr (std::is_same_v<T, AnimationPlayerComponent>) {
+        if (!rec->animationPlayer) throw std::runtime_error("Entity missing AnimationPlayerComponent");
+        return *rec->animationPlayer;
     } else {
         static_assert(!sizeof(T), "Unsupported component type in GetComponent");
     }
@@ -161,6 +175,12 @@ const T& Entity::GetComponent() const {
     } else if constexpr (std::is_same_v<T, ScriptComponent>) {
         if (!rec->script) throw std::runtime_error("Entity missing ScriptComponent");
         return *rec->script;
+    } else if constexpr (std::is_same_v<T, AudioSourceComponent>) {
+        if (!rec->audioSource) throw std::runtime_error("Entity missing AudioSourceComponent");
+        return *rec->audioSource;
+    } else if constexpr (std::is_same_v<T, AnimationPlayerComponent>) {
+        if (!rec->animationPlayer) throw std::runtime_error("Entity missing AnimationPlayerComponent");
+        return *rec->animationPlayer;
     } else {
         static_assert(!sizeof(T), "Unsupported component type in GetComponent");
     }
@@ -183,6 +203,10 @@ bool Entity::HasComponent() const {
         return rec->boxCollider.has_value();
     } else if constexpr (std::is_same_v<T, ScriptComponent>) {
         return rec->script.has_value();
+    } else if constexpr (std::is_same_v<T, AudioSourceComponent>) {
+        return rec->audioSource.has_value();
+    } else if constexpr (std::is_same_v<T, AnimationPlayerComponent>) {
+        return rec->animationPlayer.has_value();
     } else {
         return false;
     }
@@ -203,6 +227,10 @@ void Entity::RemoveComponent() {
         rec->boxCollider.reset();
     } else if constexpr (std::is_same_v<T, ScriptComponent>) {
         rec->script.reset();
+    } else if constexpr (std::is_same_v<T, AudioSourceComponent>) {
+        rec->audioSource.reset();
+    } else if constexpr (std::is_same_v<T, AnimationPlayerComponent>) {
+        rec->animationPlayer.reset();
     }
 }
 

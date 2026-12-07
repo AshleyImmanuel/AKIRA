@@ -26,6 +26,8 @@ int main() {
     bc.isTrigger = true;
     auto& sc = original.AddComponent<scene::ScriptComponent>("CoinSpin");
     sc.enabled = false;
+    original.AddComponent<scene::AudioSourceComponent>(1, true);
+    original.AddComponent<scene::AnimationPlayerComponent>("Spin", 0.15f, true);
 
     std::filesystem::path prefabFile = "tests_temp_prefabs/Coin.prefab";
     bool saveOk = scene::Prefab::SavePrefab(original, prefabFile);
@@ -46,6 +48,10 @@ int main() {
     Expect(cBc.offset.x == 2.0f && cBc.offset.y == -3.0f, "Clone BoxCollider2D offset should match");
     const auto& cSc = clone.GetComponent<scene::ScriptComponent>();
     Expect(cSc.className == "CoinSpin" && !cSc.enabled, "Clone script enabled flag should match");
+    Expect(clone.HasComponent<scene::AudioSourceComponent>(), "Clone should have AudioSourceComponent");
+    Expect(clone.GetComponent<scene::AudioSourceComponent>().soundEffect == 1, "Clone AudioSource effect should match");
+    Expect(clone.HasComponent<scene::AnimationPlayerComponent>(), "Clone should have AnimationPlayerComponent");
+    Expect(clone.GetComponent<scene::AnimationPlayerComponent>().defaultClip == "Spin", "Clone AnimationPlayer clip should match");
 
     const auto& cTc = clone.GetComponent<scene::TransformComponent>();
     Expect(cTc.position.x == 50.0f && cTc.position.y == 75.0f, "Clone position should match");

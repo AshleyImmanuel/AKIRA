@@ -1,6 +1,8 @@
 #include "akira/scripting/ScriptEngine.hpp"
+#include "akira/audio/AudioEngine.hpp"
 #include "akira/core/Log.hpp"
 #include "akira/platform/Window.hpp"
+#include <vector>
 
 namespace akira::scripting {
 
@@ -31,6 +33,21 @@ void Akira_Entity_SetPosition(uint64_t entityId, float x, float y) {
     }
 }
 
+float Akira_Entity_GetRotation(uint64_t entityId) {
+    scene::Entity entity = ResolveEntity(entityId);
+    if (entity.IsValid() && entity.HasComponent<scene::TransformComponent>()) {
+        return entity.GetComponent<scene::TransformComponent>().rotation;
+    }
+    return 0.0f;
+}
+
+void Akira_Entity_SetRotation(uint64_t entityId, float degrees) {
+    scene::Entity entity = ResolveEntity(entityId);
+    if (entity.IsValid() && entity.HasComponent<scene::TransformComponent>()) {
+        entity.GetComponent<scene::TransformComponent>().rotation = degrees;
+    }
+}
+
 void Akira_Entity_GetVelocity(uint64_t entityId, float* outVx, float* outVy) {
     scene::Entity entity = ResolveEntity(entityId);
     if (entity.IsValid() && entity.HasComponent<scene::Rigidbody2DComponent>()) {
@@ -48,6 +65,27 @@ void Akira_Entity_SetVelocity(uint64_t entityId, float vx, float vy) {
     if (entity.IsValid() && entity.HasComponent<scene::Rigidbody2DComponent>()) {
         entity.GetComponent<scene::Rigidbody2DComponent>().linearVelocity = {vx, vy};
     }
+}
+
+uint64_t Akira_Entity_FindByTag(const char* tag) {
+    const auto& ctx = ScriptEngine::GetContext();
+    if (!ctx.activeScene || !tag) return 0;
+    scene::Entity found = ctx.activeScene->FindEntityByTag(tag);
+    return found.IsValid() ? static_cast<uint64_t>(found.GetUUID()) : 0;
+}
+
+void Akira_Entity_Destroy(uint64_t entityId) {
+    const auto& ctx = ScriptEngine::GetContext();
+    if (!ctx.activeScene || entityId == 0) return;
+    scene::Entity entity = ctx.activeScene->FindEntityByUUID(core::UUID(entityId));
+    if (entity.IsValid()) {
+        ctx.activeScene->DestroyEntity(entity);
+    }
+}
+
+void Akira_Audio_PlayEffect(int effectIndex) {
+    if (effectIndex < 0 || effectIndex > static_cast<int>(audio::SoundEffect::LevelWin)) return;
+    audio::AudioEngine::PlayEffect(static_cast<audio::SoundEffect>(effectIndex));
 }
 
 bool Akira_Input_IsKeyDown(int keyCode) {
@@ -117,10 +155,22 @@ void ScriptEngine::OnSceneStart(scene::Scene& scene) {
 }
 
 void ScriptEngine::OnSceneUpdate(scene::Scene& scene, float deltaTime) {
-    for (auto& [id, instance] : s_instances) {
-        if (instance) {
-            instance->OnUpdate(deltaTime);
+    std::vector<core::UUID> ids;
+    ids.reserve(s_instances.size());
+    for (const auto& [id, _] : s_instances) {
+        ids.push_back(id);
+    }
+
+    for (const auto& id : ids) {
+        auto it = s_instances.find(id);
+        if (it == s_instances.end() || !it->second) continue;
+
+        if (!scene.FindEntityByUUID(id).IsValid()) {
+            it->second->OnDestroy();
+            s_instances.erase(it);
+            continue;
         }
+        it->second->OnUpdate(deltaTime);
     }
 }
 

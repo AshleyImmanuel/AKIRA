@@ -2,6 +2,7 @@
 #include "akira/core/Math.hpp"
 #include "akira/core/Time.hpp"
 #include "akira/core/AssetManager.hpp"
+#include "akira/core/json.hpp"
 #include "akira/platform/Window.hpp"
 #include "akira/rhi/OpenGL.hpp"
 #include "akira/rhi/Texture.hpp"
@@ -9,97 +10,60 @@
 #include "akira/renderer/Animation.hpp"
 #include "akira/renderer/Debugger.hpp"
 #include "akira/scene/Scene.hpp"
+#include "akira/scene/SceneSerializer.hpp"
 #include "akira/physics/PhysicsEngine2D.hpp"
 #include "akira/audio/AudioEngine.hpp"
-#include "akira/academy/AcademyEngine.hpp"
+#include "akira/scripting/ScriptEngine.hpp"
 
 #include <iostream>
+#include <fstream>
+#include <filesystem>
 #include <string_view>
 #include <charconv>
+#include <cmath>
+#include <cstring>
 
 using namespace akira;
+using json = nlohmann::ordered_json;
 
-int main(int argc, char* argv[]) {
-    core::AssetManager::EnsureProjectRootWorkingDir();
+namespace {
 
-    core::Logger::Info("=================================================");
-    core::Logger::Info("AKIRA Engine — Full Functional Alpha Runtime");
-    core::Logger::Info("Target: Windows x86_64 | OpenGL 3.3 Core | C++20");
-    core::Logger::Info("=================================================");
+class DefaultPlayerController : public scripting::ScriptInstance {
+public:
+    void OnUpdate(float /*deltaTime*/) override {
+        scene::Entity player = GetEntity();
+        if (!player.IsValid() || !player.HasComponent<scene::Rigidbody2DComponent>()) return;
 
-    bool testMode = false;
-    uint32_t maxTestFrames = 60;
+        uint64_t id = static_cast<uint64_t>(player.GetUUID());
+        float vx = 0.0f;
+        float vy = 0.0f;
+        scripting::Akira_Entity_GetVelocity(id, &vx, &vy);
 
-    for (int i = 1; i < argc; ++i) {
-        std::string_view arg(argv[i]);
-        if (arg == "--test-mode") {
-            testMode = true;
-            core::Logger::Info("Test mode enabled: Will run {} frames and exit cleanly", maxTestFrames);
-        } else if (arg == "--frames" && i + 1 < argc) {
-            testMode = true;
-            std::from_chars(argv[i + 1], argv[i + 1] + strlen(argv[i + 1]), maxTestFrames);
-            i++;
-            core::Logger::Info("Benchmark frame limit set to: {}", maxTestFrames);
-        } else if (arg == "--help") {
-            std::cout << "AKIRA Engine Functional Alpha Runtime\n"
-                      << "Usage:\n"
-                      << "  AkiraVerticalSlice [options]\n\n"
-                      << "Options:\n"
-                      << "  --test-mode         Run for 60 frames and exit cleanly with code 0\n"
-                      << "  --frames <count>    Run for <count> frames and exit\n"
-                      << "  --help              Display this information\n";
-            return 0;
+        float moveAxis = 0.0f;
+        if (scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::A)) ||
+            scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Left))) {
+            moveAxis -= 1.0f;
         }
+        if (scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::D)) ||
+            scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Right))) {
+            moveAxis += 1.0f;
+        }
+
+        vx = moveAxis * 240.0f;
+
+        if ((scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Space)) ||
+             scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::W)) ||
+             scripting::Akira_Input_IsKeyDown(static_cast<int>(platform::KeyCode::Up))) &&
+            std::abs(vy) < 2.0f) {
+            vy = 420.0f;
+            audio::AudioEngine::PlayEffect(audio::SoundEffect::Jump);
+        }
+
+        scripting::Akira_Entity_SetVelocity(id, vx, vy);
     }
+};
 
-    // 1. Initialize Audio Engine
-    audio::AudioEngine::Initialize();
-
-    // 2. Initialize Window
-    platform::WindowConfig config;
-    config.title = "AKIRA Engine — First Steps [Functional Alpha]";
-    config.width = 960;
-    config.height = 540;
-    config.vsync = true;
-    config.resizable = true;
-
-    platform::Window window(config);
-    if (!window.Initialize()) {
-        core::Logger::Error("Failed to initialize native window");
-        return 1;
-    }
-
-    // 3. Initialize OpenGL Core Context
-    HGLRC glContext = nullptr;
-    if (!rhi::CreateOpenGLCoreContext(window.GetHDC(), glContext, 3, 3)) {
-        core::Logger::Error("Failed to initialize OpenGL 3.3 Core context");
-        return 1;
-    }
-
-    // 4. Initialize 2D Sprite Renderer
-    renderer::SpriteRenderer renderer;
-    if (!renderer.Initialize()) {
-        core::Logger::Error("Failed to initialize SpriteRenderer");
-        rhi::DestroyOpenGLContext(window.GetHDC(), glContext);
-        return 1;
-    }
-
-    // 5. Initialize Procedural Textures & Animations
-    rhi::Texture2D heroTexture = rhi::Texture2D::CreateProceduralCharacter();
-    rhi::Texture2D gridTexture = rhi::Texture2D::CreateProceduralCheckerboard(64, 8);
-
-    renderer::AnimationPlayer animPlayer;
-    renderer::AnimationClip idleClip("Idle", true);
-    idleClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.25f, ""});
-    idleClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.25f, ""});
-    animPlayer.AddClip(idleClip);
-    animPlayer.Play("Idle");
-
-    // 6. Build First Steps Platformer Scene
-    scene::Scene scene;
-    physics::PhysicsEngine2D physics;
-    physics.SetGravity({0.0f, -980.0f});
-
+void BuildDefaultFirstStepsScene(scene::Scene& scene) {
     // Player Entity
     scene::Entity player = scene.CreateEntity("Player");
     auto& pt = player.GetComponent<scene::TransformComponent>();
@@ -115,6 +79,7 @@ int main(int argc, char* argv[]) {
     pBc.size = {48.0f, 48.0f};
 
     player.AddComponent<scene::SpriteRendererComponent>(core::Color4::White());
+    player.AddComponent<scene::ScriptComponent>("PlayerController");
 
     // Ground Platform
     scene::Entity ground = scene.CreateEntity("Ground");
@@ -170,14 +135,184 @@ int main(int argc, char* argv[]) {
     goalBc.size = {40.0f, 80.0f};
     goalBc.isTrigger = true;
     goal.AddComponent<scene::SpriteRendererComponent>(core::Color4{0.2f, 0.6f, 1.0f, 1.0f});
+}
+
+struct RuntimeConfig {
+    std::string title{"AKIRA Engine — First Steps [Functional Alpha]"};
+    uint32_t width{960};
+    uint32_t height{540};
+    bool vsync{true};
+    std::filesystem::path startScenePath;
+};
+
+RuntimeConfig LoadRuntimeConfig(const char* argv0) {
+    RuntimeConfig cfg;
+
+    std::filesystem::path exeDir;
+    if (argv0) {
+        std::error_code ec;
+        auto p = std::filesystem::weakly_canonical(argv0, ec);
+        if (!ec) exeDir = p.parent_path();
+    }
+
+    std::filesystem::path configPath;
+    if (std::filesystem::exists("game_config.json")) {
+        configPath = "game_config.json";
+    } else if (!exeDir.empty() && std::filesystem::exists(exeDir / "game_config.json")) {
+        configPath = exeDir / "game_config.json";
+    }
+
+    if (!configPath.empty()) {
+        std::ifstream f(configPath);
+        if (f.is_open()) {
+            try {
+                json root = json::parse(f);
+                cfg.title = root.value("title", cfg.title);
+                if (root.contains("window")) {
+                    const auto& w = root["window"];
+                    cfg.width = w.value("width", cfg.width);
+                    cfg.height = w.value("height", cfg.height);
+                    cfg.vsync = w.value("vsync", cfg.vsync);
+                }
+                std::string relScene = root.value("start_scene", "");
+                if (!relScene.empty()) {
+                    cfg.startScenePath = configPath.parent_path().empty()
+                                             ? std::filesystem::path(relScene)
+                                             : configPath.parent_path() / relScene;
+                }
+                core::Logger::Info("Loaded runtime config from {}", configPath.string());
+                return cfg;
+            } catch (const std::exception& e) {
+                core::Logger::Warn("Failed to parse game_config.json: {}", e.what());
+            }
+        }
+    }
+
+    core::AssetManager::EnsureProjectRootWorkingDir();
+    std::filesystem::path projectScene = "projects/FirstSteps/Scenes/FirstSteps.scene";
+    if (std::filesystem::exists(projectScene)) {
+        cfg.startScenePath = projectScene;
+    }
+    return cfg;
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    RuntimeConfig rtConfig = LoadRuntimeConfig(argc > 0 ? argv[0] : nullptr);
+
+    core::Logger::Info("=================================================");
+    core::Logger::Info("AKIRA Engine — Standalone Game Runtime");
+    core::Logger::Info("Target: Windows x86_64 | OpenGL 3.3 Core | C++20");
+    core::Logger::Info("=================================================");
+
+    bool testMode = false;
+    uint32_t maxTestFrames = 60;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string_view arg(argv[i]);
+        if (arg == "--test-mode") {
+            testMode = true;
+            core::Logger::Info("Test mode enabled: Will run {} frames and exit cleanly", maxTestFrames);
+        } else if (arg == "--frames" && i + 1 < argc) {
+            testMode = true;
+            std::from_chars(argv[i + 1], argv[i + 1] + std::strlen(argv[i + 1]), maxTestFrames);
+            i++;
+            core::Logger::Info("Benchmark frame limit set to: {}", maxTestFrames);
+        } else if (arg == "--help") {
+            std::cout << "AKIRA Engine Standalone Runtime\n"
+                      << "Usage:\n"
+                      << "  AkiraVerticalSlice [options]\n\n"
+                      << "Options:\n"
+                      << "  --test-mode         Run for 60 frames and exit cleanly with code 0\n"
+                      << "  --frames <count>    Run for <count> frames and exit\n"
+                      << "  --help              Display this information\n";
+            return 0;
+        }
+    }
+
+    // 1. Initialize Audio Engine
+    audio::AudioEngine::Initialize();
+
+    // 2. Initialize Window
+    platform::WindowConfig config;
+    config.title = rtConfig.title;
+    config.width = rtConfig.width;
+    config.height = rtConfig.height;
+    config.vsync = rtConfig.vsync;
+    config.resizable = true;
+
+    platform::Window window(config);
+    if (!window.Initialize()) {
+        core::Logger::Error("Failed to initialize native window");
+        return 1;
+    }
+
+    // 3. Initialize OpenGL Core Context
+    HGLRC glContext = nullptr;
+    if (!rhi::CreateOpenGLCoreContext(window.GetHDC(), glContext, 3, 3)) {
+        core::Logger::Error("Failed to initialize OpenGL 3.3 Core context");
+        return 1;
+    }
+
+    // 4. Initialize 2D Sprite Renderer
+    renderer::SpriteRenderer renderer;
+    if (!renderer.Initialize()) {
+        core::Logger::Error("Failed to initialize SpriteRenderer");
+        rhi::DestroyOpenGLContext(window.GetHDC(), glContext);
+        return 1;
+    }
+
+    // 5. Initialize Procedural Textures & Animations
+    rhi::Texture2D heroTexture = rhi::Texture2D::CreateProceduralCharacter();
+    rhi::Texture2D gridTexture = rhi::Texture2D::CreateProceduralCheckerboard(64, 8);
+
+    renderer::AnimationPlayer animPlayer;
+    renderer::AnimationClip idleClip("Idle", true);
+    idleClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.25f, ""});
+    idleClip.AddFrame({{0.0f, 0.0f}, {1.0f, 1.0f}, 0.25f, ""});
+    animPlayer.AddClip(idleClip);
+    animPlayer.Play("Idle");
+
+    // 6. Load Scene from game_config / project or build default level
+    scene::Scene scene;
+    if (!rtConfig.startScenePath.empty() && std::filesystem::exists(rtConfig.startScenePath)) {
+        scene::SceneSerializer serializer(&scene);
+        if (serializer.Deserialize(rtConfig.startScenePath.string())) {
+            core::Logger::Info("Loaded scene: {}", rtConfig.startScenePath.string());
+        }
+    }
+
+    if (scene.GetEntityCount() == 0) {
+        BuildDefaultFirstStepsScene(scene);
+        core::Logger::Info("Populated default First Steps platformer scene");
+    }
+
+    scene::Entity player = scene.FindEntityByTag("Player");
+    if (player.IsValid() && !player.HasComponent<scene::ScriptComponent>()) {
+        player.AddComponent<scene::ScriptComponent>("PlayerController");
+    }
+
+    scripting::ScriptEngine::Initialize(&scene, &window);
+    scripting::ScriptEngine::RegisterScriptClass("PlayerController", []() {
+        return std::make_unique<DefaultPlayerController>();
+    });
+    scripting::ScriptEngine::OnSceneStart(scene);
+
+    physics::PhysicsEngine2D physics;
+    physics.SetGravity({0.0f, -980.0f});
 
     // Wireframe Debugger
     renderer::Debugger debugger;
+    bool prevF1Down = false;
 
     // Physics Callbacks
     int collectibleCount = 0;
     bool gameWon = false;
-    core::Vec2 respawnPoint = pt.position;
+    core::Vec2 respawnPoint{0.0f, -40.0f};
+    if (player.IsValid() && player.HasComponent<scene::TransformComponent>()) {
+        respawnPoint = player.GetComponent<scene::TransformComponent>().position;
+    }
 
     physics.SetOnTriggerEnter([&](const physics::CollisionEvent& ev) {
         scene::Entity a = scene.FindEntityByUUID(ev.entityA);
@@ -186,6 +321,7 @@ int main(int argc, char* argv[]) {
 
         if (a.GetTag() != "Player" && b.GetTag() != "Player") return;
 
+        scene::Entity activePlayer = (a.GetTag() == "Player") ? a : b;
         scene::Entity other = (a.GetTag() == "Player") ? b : a;
 
         if (other.GetTag() == "Gem") {
@@ -196,9 +332,10 @@ int main(int argc, char* argv[]) {
         } else if (other.GetTag() == "Spikes") {
             audio::AudioEngine::PlayEffect(audio::SoundEffect::HazardHit);
             core::Logger::Info("Hit hazard! Respawning player...");
-            auto& playerTc = player.GetComponent<scene::TransformComponent>();
-            playerTc.position = respawnPoint;
-            player.GetComponent<scene::Rigidbody2DComponent>().linearVelocity = {0.0f, 0.0f};
+            activePlayer.GetComponent<scene::TransformComponent>().position = respawnPoint;
+            if (activePlayer.HasComponent<scene::Rigidbody2DComponent>()) {
+                activePlayer.GetComponent<scene::Rigidbody2DComponent>().linearVelocity = {0.0f, 0.0f};
+            }
         } else if (other.GetTag() == "Goal" && !gameWon) {
             gameWon = true;
             audio::AudioEngine::PlayEffect(audio::SoundEffect::LevelWin);
@@ -212,68 +349,77 @@ int main(int argc, char* argv[]) {
     // 7. Main Simulation Loop
     while (window.PollEvents()) {
         float dt = timer.Tick();
-        if (dt > 0.05f) dt = 0.05f; // Clamp delta time to avoid large physics steps
+        if (dt > 0.05f) dt = 0.05f;
 
-        // Input & Controls
         if (window.IsKeyDown(platform::KeyCode::Escape)) {
             core::Logger::Info("Escape pressed, initiating clean shutdown");
             break;
         }
 
-        if (window.IsKeyDown(platform::KeyCode::F1)) {
+        bool f1Down = window.IsKeyDown(platform::KeyCode::F1);
+        if (f1Down && !prevF1Down) {
             debugger.ToggleColliders();
         }
+        prevF1Down = f1Down;
 
-        auto& rb = player.GetComponent<scene::Rigidbody2DComponent>();
-        float moveAxis = 0.0f;
-        if (window.IsKeyDown(platform::KeyCode::A) || window.IsKeyDown(platform::KeyCode::Left)) moveAxis -= 1.0f;
-        if (window.IsKeyDown(platform::KeyCode::D) || window.IsKeyDown(platform::KeyCode::Right)) moveAxis += 1.0f;
-
-        rb.linearVelocity.x = moveAxis * 240.0f;
-
-        // Jump if on ground (checking near ground)
-        if (window.IsKeyDown(platform::KeyCode::Space) && std::abs(rb.linearVelocity.y) < 2.0f) {
-            rb.linearVelocity.y = 420.0f; // Jump impulse
-            audio::AudioEngine::PlayEffect(audio::SoundEffect::Jump);
-        }
-
-        // Fixed Physics Step
+        // Script update, Physics step, Animation update
+        scripting::ScriptEngine::OnSceneUpdate(scene, dt);
         physics.Step(scene, dt);
         animPlayer.Update(dt);
 
-        // Viewport and Projection
+        // Viewport and Camera Projection
         uint32_t w = window.GetWidth();
         uint32_t h = window.GetHeight();
         renderer.SetViewport(w, h);
 
-        float halfW = static_cast<float>(w) * 0.5f;
-        float halfH = static_cast<float>(h) * 0.5f;
-        core::Mat4 projection = core::Mat4::Orthographic(-halfW, halfW, -halfH, halfH, -1.0f, 1.0f);
+        core::Vec2 camPos{0.0f, 0.0f};
+        float camZoom = 1.0f;
+        core::Color4 clearCol = core::Color4::AkiraDark();
+
+        for (auto& entity : scene.GetAllEntities()) {
+            if (entity.HasComponent<scene::Camera2DComponent>()) {
+                const auto& cc = entity.GetComponent<scene::Camera2DComponent>();
+                if (cc.isPrimary) {
+                    camPos = entity.GetComponent<scene::TransformComponent>().position;
+                    camZoom = std::max(0.1f, cc.zoom);
+                    clearCol = cc.clearColor;
+                    break;
+                }
+            }
+        }
+
+        float halfW = (static_cast<float>(w) * 0.5f) / camZoom;
+        float halfH = (static_cast<float>(h) * 0.5f) / camZoom;
+        core::Mat4 projection = core::Mat4::Orthographic(
+            -halfW + camPos.x, halfW + camPos.x,
+            -halfH + camPos.y, halfH + camPos.y,
+            -1.0f, 1.0f
+        );
 
         // Render Frame
-        renderer.Clear(core::Color4::AkiraDark());
+        renderer.Clear(clearCol);
         renderer.Begin(projection);
 
         // 1. Background Grid
-        renderer.DrawSprite({0.0f, 0.0f}, {static_cast<float>(w), static_cast<float>(h)}, gridTexture,
+        renderer.DrawSprite(camPos, {halfW * 2.0f, halfH * 2.0f}, gridTexture,
                             core::Color4{0.4f, 0.4f, 0.45f, 1.0f});
 
-        // 2. Render Scene Entities (Ground, Platforms, Collectibles, Goal)
+        // 2. Render Scene Entities
         for (auto& entity : scene.GetAllEntities()) {
-            if (entity.GetTag() == "Player") continue; // Player rendered with hero texture
-            if (!entity.HasComponent<scene::TransformComponent>() ||
-                !entity.HasComponent<scene::SpriteRendererComponent>()) continue;
-
+            if (!entity.HasComponent<scene::TransformComponent>()) continue;
             const auto& tc = entity.GetComponent<scene::TransformComponent>();
+
+            if (entity.GetTag() == "Player") {
+                renderer.DrawSprite(tc.position, tc.scale, heroTexture, core::Color4::White());
+                continue;
+            }
+
+            if (!entity.HasComponent<scene::SpriteRendererComponent>()) continue;
             const auto& sc = entity.GetComponent<scene::SpriteRendererComponent>();
             renderer.DrawQuad(tc.position, tc.scale, sc.color);
         }
 
-        // 3. Render Animated Hero Sprite
-        const auto& playerTc = player.GetComponent<scene::TransformComponent>();
-        renderer.DrawSprite(playerTc.position, playerTc.scale, heroTexture, core::Color4::White());
-
-        // 4. Debug Wireframes
+        // 3. Debug Wireframes
         if (debugger.IsShowingColliders()) {
             std::vector<renderer::DebugBox> debugBoxes;
             for (auto& entity : scene.GetAllEntities()) {
@@ -298,6 +444,8 @@ int main(int argc, char* argv[]) {
 
     // 8. Clean Teardown
     core::Logger::Info("Releasing engine resources...");
+    scripting::ScriptEngine::OnSceneStop(scene);
+    scripting::ScriptEngine::Shutdown();
     heroTexture.Destroy();
     gridTexture.Destroy();
     renderer.Shutdown();

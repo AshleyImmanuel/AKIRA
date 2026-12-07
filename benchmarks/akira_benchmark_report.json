@@ -1,0 +1,34 @@
+{
+    "benchmark_name": "AKIRA 2D Sprite & Memory Benchmark",
+    "engine_version": "0.1.0",
+    "compiler": "MinGW-w64 GCC 16.2.0",
+    "graphics_api": "OpenGL 3.3 Core",
+    "startup_time_ms": 53.1511,
+    "initial_ram_mb": 79.27734375,
+    "runs": [
+        {
+            "sprite_count": 1000,
+            "frame_count": 120,
+            "mean_frame_time_ms": 34.48914500000001,
+            "min_frame_time_ms": 0.2897,
+            "max_frame_time_ms": 46.6433,
+            "p95_frame_time_ms": 42.5839,
+            "p99_frame_time_ms": 46.5383,
+            "average_fps": 28.99463004954167,
+            "working_set_ram_mb": 87.38671875,
+            "peak_ram_mb": 87.38671875
+        },
+        {
+            "sprite_count": 5000,
+            "frame_count": 120,
+            "mean_frame_time_ms": 35.86915249999999,
+            "min_frame_time_ms": 28.0466,
+            "max_frame_time_ms": 50.9988,
+            "p95_frame_time_ms": 44.0465,
+            "p99_frame_time_ms": 47.0566,
+            "average_fps": 27.879108657501742,
+            "working_set_ram_mb": 88.2265625,
+            "peak_ram_mb": 88.47265625
+        }
+    ]
+}

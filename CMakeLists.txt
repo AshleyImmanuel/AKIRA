@@ -11,6 +11,10 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
+if(WIN32)
+    add_compile_definitions(NOMINMAX)
+endif()
+
 # Strict compiler warnings
 if(MSVC)
     add_compile_options(/W4 /permissive- /utf-8)

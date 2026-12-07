@@ -2,7 +2,9 @@
 
 #include "akira/rhi/OpenGL.hpp"
 #include <cstdint>
+#include <filesystem>
 #include <span>
+#include <vector>
 
 namespace akira::rhi {
 
@@ -24,6 +26,13 @@ public:
 
     bool LoadFromMemory(uint32_t width, uint32_t height, std::span<const uint8_t> rgbaPixels,
                         TextureFilter filter = TextureFilter::Nearest);
+    bool LoadFromBmpFile(const std::filesystem::path& filePath,
+                         TextureFilter filter = TextureFilter::Nearest);
+
+    // Decodes a 24-bit or 32-bit uncompressed BMP into bottom-up RGBA pixels (OpenGL layout).
+    static bool DecodeBmpFile(const std::filesystem::path& filePath,
+                              uint32_t& outWidth, uint32_t& outHeight,
+                              std::vector<uint8_t>& outRgbaPixels);
     void Bind(uint32_t slot = 0) const;
     void Unbind() const;
     void Destroy();

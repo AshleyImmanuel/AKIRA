@@ -1,6 +1,7 @@
 #include "akira/renderer/SpriteRenderer.hpp"
 #include "akira/core/Log.hpp"
-#include <array>
+#include <cmath>
+#include <span>
 #include <vector>
 
 namespace akira::renderer {
@@ -52,23 +53,24 @@ bool SpriteRenderer::Initialize() {
         return false;
     }
 
-    // Centered unit quad (-0.5 to 0.5)
-    std::array<rhi::Vertex2D, 4> vertices = {
-        rhi::Vertex2D{{-0.5f, -0.5f}, {0.0f, 0.0f}, core::Color4::White()},
-        rhi::Vertex2D{{ 0.5f, -0.5f}, {1.0f, 0.0f}, core::Color4::White()},
-        rhi::Vertex2D{{ 0.5f,  0.5f}, {1.0f, 1.0f}, core::Color4::White()},
-        rhi::Vertex2D{{-0.5f,  0.5f}, {0.0f, 1.0f}, core::Color4::White()}
-    };
+    m_vertices.assign(static_cast<size_t>(kMaxQuads) * 4, rhi::Vertex2D{});
 
-    std::array<uint32_t, 6> indices = {
-        0, 1, 2,
-        2, 3, 0
-    };
+    std::vector<uint32_t> indices(static_cast<size_t>(kMaxQuads) * 6);
+    for (uint32_t i = 0; i < kMaxQuads; ++i) {
+        const uint32_t baseVertex = i * 4;
+        const uint32_t baseIndex = i * 6;
+        indices[baseIndex + 0] = baseVertex + 0;
+        indices[baseIndex + 1] = baseVertex + 1;
+        indices[baseIndex + 2] = baseVertex + 2;
+        indices[baseIndex + 3] = baseVertex + 2;
+        indices[baseIndex + 4] = baseVertex + 3;
+        indices[baseIndex + 5] = baseVertex + 0;
+    }
 
     m_quadVAO.Create();
     m_quadVAO.Bind();
 
-    m_quadVBO.Create(vertices, false);
+    m_quadVBO.Create(m_vertices, true);
     m_quadVBO.Bind();
 
     m_quadEBO.Create(indices);
@@ -88,8 +90,11 @@ bool SpriteRenderer::Initialize() {
     rhi::glEnable(rhi::GL_BLEND);
     rhi::glBlendFunc(rhi::GL_SRC_ALPHA, rhi::GL_ONE_MINUS_SRC_ALPHA);
 
+    m_currentTextureID = 0;
+    m_quadCount = 0;
+    m_drawCallCount = 0;
     m_initialized = true;
-    core::Logger::Info("SpriteRenderer initialized successfully");
+    core::Logger::Info("SpriteRenderer initialized successfully (dynamic batch capacity: {} quads)", kMaxQuads);
     return true;
 }
 
@@ -100,6 +105,11 @@ void SpriteRenderer::Shutdown() {
         m_quadEBO.Destroy();
         m_whiteTexture.Destroy();
         m_shader.Destroy();
+        m_vertices.clear();
+        m_vertices.shrink_to_fit();
+        m_currentTextureID = 0;
+        m_quadCount = 0;
+        m_drawCallCount = 0;
         m_initialized = false;
         core::Logger::Info("SpriteRenderer shut down cleanly");
     }
@@ -130,29 +140,97 @@ void SpriteRenderer::Clear(const core::Color4& color) {
 }
 
 void SpriteRenderer::Begin(const core::Mat4& projection) {
+    if (!m_initialized) return;
+
     m_currentProjection = projection;
+    m_quadCount = 0;
+    m_currentTextureID = 0;
+
     m_shader.Bind();
     m_shader.SetMat4("uProjection", m_currentProjection);
+    m_shader.SetMat4("uModel", core::Mat4::Identity());
     m_shader.SetInt("uTexture", 0);
+    m_shader.SetColor("uTint", core::Color4::White());
     m_quadVAO.Bind();
 }
 
 void SpriteRenderer::DrawSprite(const core::Vec2& position, const core::Vec2& size,
-                                const rhi::Texture2D& texture, const core::Color4& tint) {
-    core::Mat4 model = core::Mat4::Translation(position.x, position.y) * core::Mat4::Scale(size.x, size.y);
-    m_shader.SetMat4("uModel", model);
-    m_shader.SetColor("uTint", tint);
+                                const rhi::Texture2D& texture, const core::Color4& tint,
+                                float rotationDegrees) {
+    DrawSpriteRegion(position, size, {0.0f, 0.0f}, {1.0f, 1.0f}, texture, tint, rotationDegrees);
+}
 
-    texture.Bind(0);
-    rhi::glDrawElements(rhi::GL_TRIANGLES, 6, rhi::GL_UNSIGNED_INT, nullptr);
+void SpriteRenderer::DrawSpriteRegion(const core::Vec2& position, const core::Vec2& size,
+                                      const core::Vec2& uvMin, const core::Vec2& uvMax,
+                                      const rhi::Texture2D& texture, const core::Color4& tint,
+                                      float rotationDegrees) {
+    if (!m_initialized) return;
+
+    const rhi::GLuint textureID = texture.GetRendererID();
+    if (m_quadCount >= kMaxQuads || (m_quadCount > 0 && textureID != m_currentTextureID)) {
+        Flush();
+    }
+
+    if (m_quadCount == 0) {
+        m_currentTextureID = textureID;
+    }
+
+    const float hw = size.x * 0.5f;
+    const float hh = size.y * 0.5f;
+    const size_t base = static_cast<size_t>(m_quadCount) * 4;
+
+    if (rotationDegrees != 0.0f) {
+        constexpr float degToRad = 3.14159265358979323846f / 180.0f;
+        const float rad = rotationDegrees * degToRad;
+        const float c = std::cos(rad);
+        const float s = std::sin(rad);
+
+        const float hwc = hw * c;
+        const float hws = hw * s;
+        const float hhc = hh * c;
+        const float hhs = hh * s;
+
+        m_vertices[base + 0] = {{position.x - hwc + hhs, position.y - hws - hhc}, {uvMin.x, uvMin.y}, tint};
+        m_vertices[base + 1] = {{position.x + hwc + hhs, position.y + hws - hhc}, {uvMax.x, uvMin.y}, tint};
+        m_vertices[base + 2] = {{position.x + hwc - hhs, position.y + hws + hhc}, {uvMax.x, uvMax.y}, tint};
+        m_vertices[base + 3] = {{position.x - hwc - hhs, position.y - hws + hhc}, {uvMin.x, uvMax.y}, tint};
+    } else {
+        m_vertices[base + 0] = {{position.x - hw, position.y - hh}, {uvMin.x, uvMin.y}, tint};
+        m_vertices[base + 1] = {{position.x + hw, position.y - hh}, {uvMax.x, uvMin.y}, tint};
+        m_vertices[base + 2] = {{position.x + hw, position.y + hh}, {uvMax.x, uvMax.y}, tint};
+        m_vertices[base + 3] = {{position.x - hw, position.y + hh}, {uvMin.x, uvMax.y}, tint};
+    }
+
+    ++m_quadCount;
 }
 
 void SpriteRenderer::DrawQuad(const core::Vec2& position, const core::Vec2& size,
-                              const core::Color4& color) {
-    DrawSprite(position, size, m_whiteTexture, color);
+                              const core::Color4& color, float rotationDegrees) {
+    DrawSpriteRegion(position, size, {0.0f, 0.0f}, {1.0f, 1.0f}, m_whiteTexture, color, rotationDegrees);
+}
+
+void SpriteRenderer::Flush() {
+    if (!m_initialized || m_quadCount == 0) {
+        return;
+    }
+
+    m_quadVBO.SetData(std::span<const rhi::Vertex2D>(m_vertices.data(), static_cast<size_t>(m_quadCount) * 4));
+
+    rhi::glActiveTexture(rhi::GL_TEXTURE0);
+    rhi::glBindTexture(rhi::GL_TEXTURE_2D, m_currentTextureID);
+
+    rhi::glDrawElements(rhi::GL_TRIANGLES, static_cast<rhi::GLsizei>(m_quadCount * 6),
+                        rhi::GL_UNSIGNED_INT, nullptr);
+
+    ++m_drawCallCount;
+    m_quadCount = 0;
+    m_currentTextureID = 0;
 }
 
 void SpriteRenderer::End() {
+    if (!m_initialized) return;
+
+    Flush();
     m_quadVAO.Unbind();
     m_shader.Unbind();
 }

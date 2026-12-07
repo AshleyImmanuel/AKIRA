@@ -18,6 +18,11 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic -Wno-unused-parameter)
 endif()
 
+if(MINGW)
+    # Bundle GCC/libstdc++ runtimes statically so exported Windows executables run standalone
+    add_link_options(-static -static-libgcc -static-libstdc++ $<$<CONFIG:Release>:-s>)
+endif()
+
 # ==============================================================================
 # Dear ImGui Library
 # ==============================================================================
@@ -327,10 +332,25 @@ add_executable(AkiraScriptingTests tests/src/TestScripting.cpp)
 target_link_libraries(AkiraScriptingTests PRIVATE AkiraScripting)
 add_test(NAME AkiraScriptingTests COMMAND AkiraScriptingTests)
 
-# 7. Full Simulation Vertical Slice Test
+# 7. RHI Texture / BMP Decoding Tests
+add_executable(AkiraRHITests tests/src/TestRHI.cpp)
+target_link_libraries(AkiraRHITests PRIVATE AkiraRHI)
+add_test(NAME AkiraRHITests COMMAND AkiraRHITests)
+
+# 8. Renderer Subsystems (SpriteStudio, Tilemap, Animation) Tests
+add_executable(AkiraRendererTests tests/src/TestRenderer.cpp)
+target_link_libraries(AkiraRendererTests PRIVATE AkiraRenderer)
+add_test(NAME AkiraRendererTests COMMAND AkiraRendererTests)
+
+# 9. Audio Synthesizer and Volume Control Tests
+add_executable(AkiraAudioTests tests/src/TestAudio.cpp)
+target_link_libraries(AkiraAudioTests PRIVATE AkiraAudio)
+add_test(NAME AkiraAudioTests COMMAND AkiraAudioTests)
+
+# 9. Full Simulation Vertical Slice Test
 add_test(NAME AkiraVerticalSliceTest COMMAND AkiraVerticalSlice --test-mode)
 set_tests_properties(AkiraVerticalSliceTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
-# 8. Interactive Desktop Editor Test
+# 10. Interactive Desktop Editor Test
 add_test(NAME AkiraEditorTest COMMAND AkiraEditor --test-mode)
 set_tests_properties(AkiraEditorTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

@@ -1,5 +1,7 @@
 #include "akira/rhi/Texture.hpp"
 #include "akira/core/Log.hpp"
+#include <cmath>
+#include <fstream>
 #include <vector>
 
 namespace akira::rhi {
@@ -58,6 +60,89 @@ bool Texture2D::LoadFromMemory(uint32_t width, uint32_t height, std::span<const 
 
     core::Logger::Info("Loaded 2D Texture {}x{} (ID: {})", m_width, m_height, m_rendererID);
     return true;
+}
+
+bool Texture2D::DecodeBmpFile(const std::filesystem::path& filePath,
+                              uint32_t& outWidth, uint32_t& outHeight,
+                              std::vector<uint8_t>& outRgbaPixels) {
+    std::ifstream f(filePath, std::ios::binary | std::ios::ate);
+    if (!f.is_open()) return false;
+
+    const std::streamsize fileSize = f.tellg();
+    if (fileSize < 54) return false;
+    f.seekg(0, std::ios::beg);
+
+    std::vector<uint8_t> bytes(static_cast<size_t>(fileSize));
+    if (!f.read(reinterpret_cast<char*>(bytes.data()), fileSize)) return false;
+
+    if (bytes[0] != 'B' || bytes[1] != 'M') return false;
+
+    auto readU16 = [&](size_t off) -> uint16_t {
+        return static_cast<uint16_t>(bytes[off]) | (static_cast<uint16_t>(bytes[off + 1]) << 8);
+    };
+    auto readU32 = [&](size_t off) -> uint32_t {
+        return static_cast<uint32_t>(bytes[off]) |
+               (static_cast<uint32_t>(bytes[off + 1]) << 8) |
+               (static_cast<uint32_t>(bytes[off + 2]) << 16) |
+               (static_cast<uint32_t>(bytes[off + 3]) << 24);
+    };
+    auto readI32 = [&](size_t off) -> int32_t {
+        return static_cast<int32_t>(readU32(off));
+    };
+
+    uint32_t pixelOffset = readU32(10);
+    uint32_t dibSize = readU32(14);
+    if (dibSize < 40 || pixelOffset > bytes.size()) return false;
+
+    int32_t rawWidth = readI32(18);
+    int32_t rawHeight = readI32(22);
+    uint16_t planes = readU16(26);
+    uint16_t bpp = readU16(28);
+    uint32_t compression = readU32(30);
+
+    if (planes != 1 || rawWidth <= 0 || rawHeight == 0) return false;
+    if (bpp != 24 && bpp != 32) return false;
+    if (compression != 0 && !(bpp == 32 && compression == 3)) return false;
+
+    bool topDown = rawHeight < 0;
+    uint32_t width = static_cast<uint32_t>(rawWidth);
+    uint32_t height = static_cast<uint32_t>(topDown ? -rawHeight : rawHeight);
+    if (width > 8192 || height > 8192) return false;
+
+    size_t rowStride = ((static_cast<size_t>(width) * (bpp / 8) + 3) / 4) * 4;
+    if (static_cast<size_t>(pixelOffset) + rowStride * height > bytes.size()) return false;
+
+    outWidth = width;
+    outHeight = height;
+    outRgbaPixels.resize(static_cast<size_t>(width) * height * 4);
+
+    for (uint32_t fileRow = 0; fileRow < height; ++fileRow) {
+        uint32_t dstRow = topDown ? (height - 1 - fileRow) : fileRow;
+        const uint8_t* srcRow = bytes.data() + pixelOffset + static_cast<size_t>(fileRow) * rowStride;
+        uint8_t* dstPtr = outRgbaPixels.data() + static_cast<size_t>(dstRow) * width * 4;
+
+        for (uint32_t x = 0; x < width; ++x) {
+            size_t s = static_cast<size_t>(x) * (bpp / 8);
+            size_t d = static_cast<size_t>(x) * 4;
+            dstPtr[d + 0] = srcRow[s + 2];
+            dstPtr[d + 1] = srcRow[s + 1];
+            dstPtr[d + 2] = srcRow[s + 0];
+            dstPtr[d + 3] = (bpp == 32) ? srcRow[s + 3] : 255;
+        }
+    }
+
+    return true;
+}
+
+bool Texture2D::LoadFromBmpFile(const std::filesystem::path& filePath, TextureFilter filter) {
+    uint32_t w = 0;
+    uint32_t h = 0;
+    std::vector<uint8_t> rgba;
+    if (!DecodeBmpFile(filePath, w, h, rgba)) {
+        core::Logger::Warn("Failed to decode BMP texture: {}", filePath.string());
+        return false;
+    }
+    return LoadFromMemory(w, h, rgba, filter);
 }
 
 void Texture2D::Bind(uint32_t slot) const {

@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validate JSON scenes and project manifests
         run: |
@@ -74,7 +74,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup MSYS2 MinGW-w64 & Mesa Software OpenGL
         uses: msys2/setup-msys2@v2
@@ -152,7 +152,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Initialize MSVC x64 Developer Environment
         uses: ilammy/msvc-dev-cmd@v1

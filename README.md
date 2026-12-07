@@ -8,12 +8,14 @@ AKIRA is a lightweight, native, Windows-first 2D game engine and integrated deve
 
 AKIRA was engineered to validate the *"lighter than Godot"* design target through empirical measurements captured on host hardware:
 
-* **Standalone Runtime Binary (`AkiraVerticalSlice.exe`)**: **276 KB** (vs. ~45 MB to 75 MB in Godot 4).
-* **Visual Desktop Editor (`AkiraEditor.exe`)**: **2.16 MB** (vs. ~150 MB in Godot 4).
-* **Cold Startup Latency**: **90.34 ms** to first rendered frame.
-* **Working Set Idle RAM**: **85.52 MB**.
-* **Memory Under Load (5,000 dynamic moving sprites)**: **94.50 MB RAM** (+0.75 MB delta from 1,000 sprites).
-* **Automated Test Coverage**: **8/8 test suites passing 100%** via CTest.
+* **Standalone Runtime Binary (`AkiraVerticalSlice.exe`)**: **~2.11 MB** (2,213,376 bytes, static-linked stripped Windows Release build with zero external MinGW/Qt DLLs; vs. ~45 MB to 75 MB in Godot 4).
+* **Visual Desktop Editor (`AkiraEditor.exe`)**: **~3.41 MB** (3,576,832 bytes, static-linked stripped Windows Release build with zero external MinGW/Qt DLLs; vs. ~150 MB in Godot 4).
+* **Cold Startup Latency**: **104.98 ms** to first rendered frame.
+* **Initial Working Set RAM**: **86.93 MB**.
+* **Sprite Throughput & Memory Under Load**:
+  * **1,000 dynamic moving sprites**: **167.69 FPS** (5.96 ms mean frame time, 87.54 MB RAM).
+  * **5,000 dynamic moving sprites**: **164.80 FPS** (6.07 ms mean frame time, **87.87 MB RAM**, **+0.33 MB** delta from 1,000 sprites).
+* **Automated Test Coverage**: **12/12 test suites passing 100%** (`AkiraCoreTests`, `AkiraSceneTests`, `AkiraPrefabTests`, `AkiraPhysicsTests`, `AkiraAcademyTests`, `AkiraExporterTests`, `AkiraScriptingTests`, `AkiraRHITests`, `AkiraRendererTests`, `AkiraAudioTests`, `AkiraVerticalSliceTest`, `AkiraEditorTest`).
 
 See [architecture/PERFORMANCE_AND_LIGHTWEIGHTNESS.md](file:///c:/Users/USER/Downloads/AKIRA_Blueprint/AKIRA_Blueprint/architecture/PERFORMANCE_AND_LIGHTWEIGHTNESS.md) and [`benchmarks/akira_benchmark_report.json`](file:///c:/Users/USER/Downloads/AKIRA_Blueprint/AKIRA_Blueprint/benchmarks/akira_benchmark_report.json).
 
@@ -50,7 +52,7 @@ cmake -B build -G "Ninja" -DCMAKE_BUILD_TYPE=Release
 # 2. Compile all targets
 cmake --build build
 
-# 3. Run complete automated test suite (8 test suites)
+# 3. Run complete automated test suite (12 test suites)
 ctest --test-dir build --output-on-failure
 ```
 

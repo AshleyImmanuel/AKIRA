@@ -16,4 +16,6 @@ CTestTestfile.cmake
 *.user
 Thumbs.db
 [Dd]esktop.ini
+imgui.ini
+dist/
 

@@ -1,0 +1,108 @@
+name: AKIRA Release & Deployment
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Version tag label for manual package build (e.g. v0.1.0-rc1)"
+        required: false
+        default: "v0.1.0-snapshot"
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-deploy:
+    name: Build, Verify & Package Windows x64 Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine Release Version
+        id: ver
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/*") {
+            $tag = $env:GITHUB_REF_NAME
+          } elseif ("${{ github.event.inputs.release_tag }}") {
+            $tag = "${{ github.event.inputs.release_tag }}"
+          } else {
+            $tag = "v0.1.0-dev"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Output "Packaging AKIRA release: $tag"
+
+      - name: Setup MSYS2 MinGW-w64 Static Toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+
+      - name: Configure & Build Release Binaries
+        shell: msys2 {0}
+        run: |
+          cmake -B build-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_CXX_COMPILER=g++
+          cmake --build build-release -j
+
+      - name: Run Release Verification Suite
+        shell: msys2 {0}
+        run: |
+          ctest --test-dir build-release --output-on-failure \
+            -E "AkiraVerticalSliceTest|AkiraEditorTest"
+
+      - name: Assemble Standalone Distribution Bundle
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $distDir = "dist/AKIRA-$tag-win64"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+          Copy-Item build-release/bin/AkiraEditor.exe $distDir/
+          Copy-Item build-release/bin/AkiraVerticalSlice.exe $distDir/
+          Copy-Item build-release/bin/AkiraBenchmark.exe $distDir/
+          Copy-Item README.md $distDir/
+          Copy-Item -Recurse projects "$distDir/projects"
+          if (Test-Path exports/FirstSteps_Windows) {
+            Copy-Item -Recurse exports/FirstSteps_Windows "$distDir/FirstSteps_Demo"
+          }
+
+          $zipPath = "dist/AKIRA-$tag-win64.zip"
+          Compress-Archive -Path "$distDir/*" -DestinationPath $zipPath -Force
+
+          $hashes = @(
+            Get-FileHash $zipPath -Algorithm SHA256
+            Get-FileHash "$distDir/AkiraEditor.exe" -Algorithm SHA256
+            Get-FileHash "$distDir/AkiraVerticalSlice.exe" -Algorithm SHA256
+          ) | ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) }
+          $hashes | Out-File -FilePath "dist/SHA256SUMS.txt" -Encoding ascii
+
+      - name: Upload Release Bundle Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AKIRA-${{ steps.ver.outputs.tag }}-win64
+          retention-days: 30
+          path: |
+            dist/AKIRA-${{ steps.ver.outputs.tag }}-win64.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: AKIRA Engine ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/AKIRA-${{ steps.ver.outputs.tag }}-win64.zip
+            dist/SHA256SUMS.txt

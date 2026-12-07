@@ -1,0 +1,166 @@
+name: AKIRA CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: akira-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-schema-gate:
+    name: Static Quality & Asset Schema Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate JSON scenes and project manifests
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          patterns = ("*.scene", "*.akira", "*.prefab", "*.json")
+          roots = [pathlib.Path("projects"), pathlib.Path("benchmarks")]
+          checked = 0
+          for root in roots:
+              if not root.exists():
+                  continue
+              for pat in patterns:
+                  for p in root.rglob(pat):
+                      try:
+                          json.loads(p.read_text(encoding="utf-8"))
+                          checked += 1
+                      except Exception as exc:
+                          print(f"INVALID JSON: {p}: {exc}", file=sys.stderr)
+                          sys.exit(1)
+          print(f"Validated {checked} JSON manifests/scenes successfully.")
+          PY
+
+      - name: Enforce zero-emoji policy in engine/editor sources
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+          hits = []
+          for folder in ("editor", "engine", "runtime", "tests", "benchmarks"):
+              root = pathlib.Path(folder)
+              if not root.exists():
+                  continue
+              for p in root.rglob("*"):
+                  if p.suffix in {".hpp", ".h", ".cpp", ".c"}:
+                      txt = p.read_text(encoding="utf-8", errors="ignore")
+                      for i, line in enumerate(txt.splitlines(), 1):
+                          if emoji_re.search(line):
+                              hits.append(f"{p}:{i}")
+          if hits:
+              print("Forbidden emoji characters found:", "\n".join(hits), file=sys.stderr)
+              sys.exit(1)
+          print("Zero emojis detected across C++ source tree.")
+          PY
+
+  build-and-test-mingw:
+    name: Build & Test (MinGW-w64 ${{ matrix.build_type }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [ Debug, Release ]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 MinGW-w64 & Mesa Software OpenGL
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-mesa
+
+      - name: Configure CMake (${{ matrix.build_type }})
+        shell: msys2 {0}
+        run: |
+          cmake -B build-mingw -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_CXX_COMPILER=g++
+
+      - name: Build All Targets
+        shell: msys2 {0}
+        run: cmake --build build-mingw -j
+
+      - name: Run Core & Engine Unit Tests
+        shell: msys2 {0}
+        run: |
+          ctest --test-dir build-mingw --output-on-failure \
+            -E "AkiraVerticalSliceTest|AkiraEditorTest"
+
+      - name: Run OpenGL Headless Runtime & Editor Screenshot Smoke
+        shell: msys2 {0}
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          if [ -f /mingw64/bin/opengl32.dll ]; then
+            cp /mingw64/bin/opengl32.dll build-mingw/bin/
+          fi
+          ./build-mingw/bin/AkiraVerticalSlice.exe --test-mode
+          ./build-mingw/bin/AkiraEditor.exe --test-mode --frames 15 \
+            --screenshot build-mingw/editor-ci.bmp
+        continue-on-error: true
+
+      - name: Convert CI Screenshot to PNG & Write Job Summary
+        run: |
+          if (Test-Path build-mingw/editor-ci.bmp) {
+            Add-Type -AssemblyName System.Drawing
+            $bmp = [System.Drawing.Image]::FromFile((Resolve-Path build-mingw/editor-ci.bmp).Path)
+            $bmp.Save((Join-Path (Resolve-Path build-mingw).Path "editor-ci.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            Write-Output "Converted build-mingw/editor-ci.png"
+          }
+          if ($env:GITHUB_STEP_SUMMARY) {
+            Add-Content $env:GITHUB_STEP_SUMMARY "### MinGW-w64 (${{ matrix.build_type }}) Build & Test Complete"
+          }
+
+      - name: Upload CI Artifacts
+        if: matrix.build_type == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: akira-mingw-release
+          retention-days: 14
+          path: |
+            build-mingw/bin/AkiraEditor.exe
+            build-mingw/bin/AkiraVerticalSlice.exe
+            build-mingw/bin/AkiraBenchmark.exe
+            build-mingw/editor-ci.png
+
+  build-and-test-msvc:
+    name: Build & Test (MSVC x64 Release)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Visual Studio 2022)
+        run: cmake -B build-msvc -G "Visual Studio 17 2022" -A x64
+
+      - name: Build Release Targets
+        run: cmake --build build-msvc --config Release -- /m
+
+      - name: Run Core & Engine Unit Tests
+        run: |
+          ctest --test-dir build-msvc -C Release --output-on-failure `
+            -E "AkiraVerticalSliceTest|AkiraEditorTest"

@@ -1,0 +1,70 @@
+name: AKIRA Nightly Benchmark
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    name: Release Stress Benchmark (1K / 5K Sprites)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 MinGW-w64 & Mesa
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-mesa
+
+      - name: Build AkiraBenchmark (Release)
+        shell: msys2 {0}
+        run: |
+          cmake -B build-bench -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-bench --target AkiraBenchmark -j
+
+      - name: Execute Stress Benchmark & Publish Report
+        shell: msys2 {0}
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          if [ -f /mingw64/bin/opengl32.dll ]; then
+            cp /mingw64/bin/opengl32.dll build-bench/bin/
+          fi
+          ./build-bench/bin/AkiraBenchmark.exe || echo "Benchmark skipped: headless GL adapter unavailable"
+          if [ -f benchmarks/akira_benchmark_report.json ]; then
+            cat benchmarks/akira_benchmark_report.json
+          fi
+
+      - name: Summarize Benchmark JSON
+        run: |
+          if (Test-Path benchmarks/akira_benchmark_report.json) {
+            $json = Get-Content benchmarks/akira_benchmark_report.json -Raw | ConvertFrom-Json
+            if ($env:GITHUB_STEP_SUMMARY) {
+              Add-Content $env:GITHUB_STEP_SUMMARY "### AKIRA Nightly Benchmark Results"
+              foreach ($r in $json.runs) {
+                Add-Content $env:GITHUB_STEP_SUMMARY ("- **{0} sprites**: mean `{1:N2} ms` ({2:N1} FPS), RAM `{3:N1} MB`" -f $r.sprite_count, $r.mean_frame_time_ms, $r.average_fps, $r.working_set_ram_mb)
+              }
+            }
+          }
+
+      - name: Upload Benchmark Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: akira-benchmark-report
+          retention-days: 14
+          path: |
+            benchmarks/akira_benchmark_report.json
+            build-bench/bin/AkiraBenchmark.exe

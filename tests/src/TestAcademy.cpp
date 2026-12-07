@@ -37,6 +37,11 @@ int main() {
     Expect(bookmarks[0].id == "scripting.input_actions", "Bookmarked concept ID mismatch");
     Expect(bookmarks[0].userNote == "Remember to map WASD and Arrow keys.", "User note mismatch");
 
+    auto searchTitleHits = academy.SearchConcepts("WASD");
+    Expect(!searchTitleHits.empty(), "SearchConcepts should match summary/note text");
+    auto searchNoteHits = academy.SearchConcepts("Arrow keys");
+    Expect(!searchNoteHits.empty(), "SearchConcepts should match user notes");
+
     // Generate Capstone Project
     std::filesystem::path capstoneDir = testDir / "CapstoneGame";
     bool capOk = academy.GenerateFirstStepsCapstone(capstoneDir);

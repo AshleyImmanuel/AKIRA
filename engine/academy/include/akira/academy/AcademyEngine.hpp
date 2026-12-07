@@ -47,6 +47,7 @@ public:
     void SetConceptNote(std::string_view conceptId, std::string_view note);
 
     [[nodiscard]] std::vector<Concept> GetBookmarkedConcepts() const;
+    [[nodiscard]] std::vector<Concept> SearchConcepts(std::string_view query) const;
 
     // Generates the official "First Steps" platformer capstone project
     bool GenerateFirstStepsCapstone(std::filesystem::path targetDir);

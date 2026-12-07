@@ -3,6 +3,8 @@
 #include "akira/core/json.hpp"
 #include "akira/scene/SceneSerializer.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 
 using json = nlohmann::ordered_json;
@@ -116,6 +118,31 @@ std::vector<Concept> AcademyEngine::GetBookmarkedConcepts() const {
     for (const auto& [id, ptr] : m_conceptLookup) {
         if (ptr && ptr->bookmarked) {
             result.push_back(*ptr);
+        }
+    }
+    return result;
+}
+
+std::vector<Concept> AcademyEngine::SearchConcepts(std::string_view query) const {
+    std::vector<Concept> result;
+    if (query.empty()) return result;
+
+    auto toLower = [](std::string_view sv) {
+        std::string out(sv);
+        std::transform(out.begin(), out.end(), out.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        return out;
+    };
+
+    std::string needle = toLower(query);
+    for (const auto& lesson : m_lessons) {
+        for (const auto& cpt : lesson.concepts) {
+            if (toLower(cpt.id).find(needle) != std::string::npos ||
+                toLower(cpt.title).find(needle) != std::string::npos ||
+                toLower(cpt.summary).find(needle) != std::string::npos ||
+                toLower(cpt.userNote).find(needle) != std::string::npos) {
+                result.push_back(cpt);
+            }
         }
     }
     return result;

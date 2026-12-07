@@ -1,0 +1,10 @@
+{
+    "title": "First Steps",
+    "start_scene": "Scenes/FirstSteps.scene",
+    "window": {
+        "width": 960,
+        "height": 540,
+        "vsync": true
+    },
+    "engine_version": "0.1.0"
+}

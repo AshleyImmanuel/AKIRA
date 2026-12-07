@@ -1,0 +1,13 @@
+{
+    "name": "FirstSteps",
+    "version": "1.0.0",
+    "engine_version": "0.1.0",
+    "start_scene": "Scenes/FirstSteps.scene",
+    "window": {
+        "width": 960,
+        "height": 540,
+        "title": "First Steps - AKIRA Platformer",
+        "vsync": true
+    }
+}
+

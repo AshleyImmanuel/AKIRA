@@ -1,0 +1,163 @@
+#pragma once
+
+#include "akira/scene/Scene.hpp"
+#include "akira/scene/Entity.hpp"
+#include "akira/scene/Prefab.hpp"
+#include "akira/rhi/Texture.hpp"
+#include "akira/renderer/SpriteRenderer.hpp"
+#include "akira/renderer/SpriteStudio.hpp"
+#include "akira/renderer/Tilemap.hpp"
+#include "akira/academy/AcademyEngine.hpp"
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+#include <string>
+#include <vector>
+#include <deque>
+#include <memory>
+#include <filesystem>
+
+struct ImFont;
+
+namespace akira::editor {
+
+enum class SimulationState {
+    Edit = 0,
+    Play,
+    Paused
+};
+
+enum class WorkspaceMode {
+    TwoD = 0,
+    Script,
+    Academy
+};
+
+// Circular log buffer for the Console panel
+struct LogEntry {
+    std::string message;
+    int level; // 0 = info, 1 = warn, 2 = error
+    std::string timestamp;
+};
+
+class EditorLayer {
+public:
+    EditorLayer() = default;
+    ~EditorLayer();
+
+    bool Initialize(HWND hwnd);
+    void Shutdown();
+
+    void BeginFrame();
+    void RenderUI(scene::Scene& activeScene, renderer::SpriteRenderer& renderer, float deltaTime);
+    void EndFrame();
+
+    void HandleInput(scene::Scene& activeScene, uint32_t viewportWidth, uint32_t viewportHeight);
+    void RenderSceneBackdrop(renderer::SpriteRenderer& renderer, uint32_t vpW, uint32_t vpH);
+    void RenderSceneEntities(scene::Scene& activeScene, renderer::SpriteRenderer& renderer);
+    void RenderSceneGizmos(renderer::SpriteRenderer& renderer);
+
+    [[nodiscard]] core::Mat4 GetCameraProjection(uint32_t viewportWidth, uint32_t viewportHeight) const;
+    [[nodiscard]] core::Vec2 GetCameraPosition() const { return m_cameraPosition; }
+    void SetCameraPosition(const core::Vec2& pos) { m_cameraPosition = pos; }
+    [[nodiscard]] float GetCameraZoom() const { return m_cameraZoom; }
+    void SetCameraZoom(float zoom) { m_cameraZoom = zoom; }
+    void ResetCamera() { m_cameraPosition = {0.0f, 0.0f}; m_cameraZoom = 1.0f; }
+
+    [[nodiscard]] SimulationState GetSimulationState() const { return m_simState; }
+    void SetSimulationState(SimulationState state) { m_simState = state; }
+
+    [[nodiscard]] bool IsPlayMode() const { return m_simState == SimulationState::Play; }
+    [[nodiscard]] scene::Entity GetSelectedEntity() const { return m_selectedEntity; }
+    void SetSelectedEntity(scene::Entity entity) { m_selectedEntity = entity; }
+
+    [[nodiscard]] float GetLeftPanelWidth() const { return m_leftPanelWidth; }
+    [[nodiscard]] float GetRightPanelWidth() const { return m_rightPanelWidth; }
+    [[nodiscard]] float GetBottomPanelHeight() const { return m_bottomPanelHeight; }
+    [[nodiscard]] float GetTopOffset() const { return 60.0f; }
+    [[nodiscard]] float GetViewportToolstripHeight() const { return 30.0f; }
+    [[nodiscard]] float GetStatusBarHeight() const { return 24.0f; }
+    [[nodiscard]] WorkspaceMode GetCurrentWorkspace() const { return m_currentWorkspace; }
+
+    static void PushLog(const std::string& msg, int level = 0);
+
+private:
+    void SetupAkiraTheme();
+
+    // Main layout regions
+    void RenderMenuBar(scene::Scene& activeScene);
+    void RenderToolbar(scene::Scene& activeScene);
+    void RenderViewportToolstrip(float x, float y, float width);
+    void RenderLeftPanel(scene::Scene& activeScene);
+    void RenderRightPanel(scene::Scene& activeScene);
+    void RenderBottomPanel(scene::Scene& activeScene);
+    void RenderViewportOverlay(float deltaTime);
+
+    // Sub-panels
+    void RenderHierarchyPanel(scene::Scene& activeScene);
+    void RenderInspectorPanel(scene::Scene& activeScene);
+    void RenderConsolePanel();
+    void RenderAssetBrowserPanel(scene::Scene& activeScene);
+    void RenderSpriteStudioPanel();
+    void RenderAcademyPanel();
+    void RenderScriptWorkspace();
+    void RenderAcademyWorkspace();
+
+    // Helpers
+    const char* GetEntityIcon(scene::Entity& entity);
+
+    SimulationState m_simState{SimulationState::Edit};
+    WorkspaceMode m_currentWorkspace{WorkspaceMode::TwoD};
+    scene::Entity m_selectedEntity;
+    std::string m_sceneSnapshot;
+
+    // Camera state
+    core::Vec2 m_cameraPosition{0.0f, 0.0f};
+    float m_cameraZoom{1.0f};
+    bool m_showGrid{true};
+    bool m_showSafeFrame{true};
+
+    // Layout proportions (pixels)
+    float m_leftPanelWidth{250.0f};
+    float m_rightPanelWidth{310.0f};
+    float m_bottomPanelHeight{190.0f};
+
+    // Bottom panel active tab
+    int m_bottomTab{0}; // 0=Console, 1=Assets, 2=SpriteStudio, 3=Academy
+
+    // Search filters
+    char m_hierarchyFilter[64]{""};
+    char m_inspectorFilter[64]{""};
+    char m_fileFilter[64]{""};
+    char m_consoleFilter[64]{""};
+    int m_consoleLevelFilter{0}; // 0=All, 1=Info, 2=Warn, 3=Error
+
+    // Cursor tracking
+    float m_cursorWorldX{0.0f};
+    float m_cursorWorldY{0.0f};
+
+    // Fonts
+    ImFont* m_fontRegular{nullptr};
+    ImFont* m_fontBold{nullptr};
+    ImFont* m_fontCode{nullptr};
+
+    // Procedural Assets
+    rhi::Texture2D m_heroTexture;
+
+    // Tools
+    renderer::SpriteStudio m_spriteStudio{16, 16};
+    core::Color4 m_studioDrawColor{1.0f, 1.0f, 1.0f, 1.0f};
+
+    academy::AcademyEngine m_academy;
+    std::filesystem::path m_projectRoot{"projects/FirstSteps"};
+    bool m_initialized{false};
+    float m_fps{0.0f};
+    float m_ramMB{0.0f};
+
+    static std::deque<LogEntry> s_logBuffer;
+};
+
+} // namespace akira::editor

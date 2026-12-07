@@ -22,6 +22,7 @@ extern "C" {
 
     void Akira_Entity_GetPosition(uint64_t entityId, float* outX, float* outY);
     void Akira_Entity_SetPosition(uint64_t entityId, float x, float y);
+    void Akira_Entity_GetVelocity(uint64_t entityId, float* outVx, float* outVy);
     void Akira_Entity_SetVelocity(uint64_t entityId, float vx, float vy);
     bool Akira_Input_IsKeyDown(int keyCode);
     void Akira_Log(int level, const char* message);
@@ -56,6 +57,7 @@ public:
 
     [[nodiscard]] static bool HasScriptClass(std::string_view name);
     [[nodiscard]] static size_t GetActiveInstanceCount();
+    [[nodiscard]] static const AkiraScriptContext& GetContext() { return s_context; }
 
 private:
     static inline AkiraScriptContext s_context{nullptr, nullptr};

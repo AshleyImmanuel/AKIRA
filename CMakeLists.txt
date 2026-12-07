@@ -322,10 +322,15 @@ target_link_libraries(AkiraExporterTests PRIVATE AkiraCore)
 add_test(NAME AkiraExporterTests COMMAND AkiraExporterTests)
 set_tests_properties(AkiraExporterTests PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
-# 6. Full Simulation Vertical Slice Test
+# 6. C-ABI Scripting Tests
+add_executable(AkiraScriptingTests tests/src/TestScripting.cpp)
+target_link_libraries(AkiraScriptingTests PRIVATE AkiraScripting)
+add_test(NAME AkiraScriptingTests COMMAND AkiraScriptingTests)
+
+# 7. Full Simulation Vertical Slice Test
 add_test(NAME AkiraVerticalSliceTest COMMAND AkiraVerticalSlice --test-mode)
 set_tests_properties(AkiraVerticalSliceTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
-# 7. Interactive Desktop Editor Test
+# 8. Interactive Desktop Editor Test
 add_test(NAME AkiraEditorTest COMMAND AkiraEditor --test-mode)
 set_tests_properties(AkiraEditorTest PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

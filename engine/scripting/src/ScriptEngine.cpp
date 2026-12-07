@@ -6,25 +6,63 @@ namespace akira::scripting {
 
 extern "C" {
 
+static scene::Entity ResolveEntity(uint64_t entityId) {
+    const auto& ctx = ScriptEngine::GetContext();
+    if (!ctx.activeScene || entityId == 0) return {};
+    return ctx.activeScene->FindEntityByUUID(core::UUID(entityId));
+}
+
 void Akira_Entity_GetPosition(uint64_t entityId, float* outX, float* outY) {
-    if (!ScriptEngine::HasScriptClass("") && outX && outY) {
-        *outX = 0.0f;
-        *outY = 0.0f;
+    scene::Entity entity = ResolveEntity(entityId);
+    if (entity.IsValid() && entity.HasComponent<scene::TransformComponent>()) {
+        const auto& pos = entity.GetComponent<scene::TransformComponent>().position;
+        if (outX) *outX = pos.x;
+        if (outY) *outY = pos.y;
+        return;
     }
+    if (outX) *outX = 0.0f;
+    if (outY) *outY = 0.0f;
 }
 
 void Akira_Entity_SetPosition(uint64_t entityId, float x, float y) {
+    scene::Entity entity = ResolveEntity(entityId);
+    if (entity.IsValid() && entity.HasComponent<scene::TransformComponent>()) {
+        entity.GetComponent<scene::TransformComponent>().position = {x, y};
+    }
+}
+
+void Akira_Entity_GetVelocity(uint64_t entityId, float* outVx, float* outVy) {
+    scene::Entity entity = ResolveEntity(entityId);
+    if (entity.IsValid() && entity.HasComponent<scene::Rigidbody2DComponent>()) {
+        const auto& vel = entity.GetComponent<scene::Rigidbody2DComponent>().linearVelocity;
+        if (outVx) *outVx = vel.x;
+        if (outVy) *outVy = vel.y;
+        return;
+    }
+    if (outVx) *outVx = 0.0f;
+    if (outVy) *outVy = 0.0f;
 }
 
 void Akira_Entity_SetVelocity(uint64_t entityId, float vx, float vy) {
+    scene::Entity entity = ResolveEntity(entityId);
+    if (entity.IsValid() && entity.HasComponent<scene::Rigidbody2DComponent>()) {
+        entity.GetComponent<scene::Rigidbody2DComponent>().linearVelocity = {vx, vy};
+    }
 }
 
 bool Akira_Input_IsKeyDown(int keyCode) {
-    return false;
+    const auto& ctx = ScriptEngine::GetContext();
+    if (!ctx.activeWindow || keyCode <= 0) return false;
+    return ctx.activeWindow->IsKeyDown(static_cast<platform::KeyCode>(keyCode));
 }
 
 void Akira_Log(int level, const char* message) {
-    if (message) {
+    if (!message) return;
+    if (level == 1) {
+        core::Logger::Warn("[Script] {}", message);
+    } else if (level >= 2) {
+        core::Logger::Error("[Script] {}", message);
+    } else {
         core::Logger::Info("[Script] {}", message);
     }
 }

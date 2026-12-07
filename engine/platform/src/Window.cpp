@@ -196,9 +196,17 @@ LRESULT Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
 
+        case WM_KILLFOCUS: {
+            m_keyStates.fill(false);
+            m_mouseState.leftButton = false;
+            m_mouseState.rightButton = false;
+            m_mouseState.middleButton = false;
+            return 0;
+        }
+
         case WM_MOUSEMOVE: {
-            m_mouseState.x = LOWORD(lParam);
-            m_mouseState.y = HIWORD(lParam);
+            m_mouseState.x = static_cast<int>(static_cast<int16_t>(LOWORD(lParam)));
+            m_mouseState.y = static_cast<int>(static_cast<int16_t>(HIWORD(lParam)));
             return 0;
         }
 

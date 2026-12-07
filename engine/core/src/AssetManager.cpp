@@ -59,9 +59,10 @@ AssetType AssetManager::DeduceAssetType(const std::filesystem::path& path) {
     if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp") return AssetType::Texture;
     if (ext == ".wav" || ext == ".ogg" || ext == ".mp3" || ext == ".flac") return AssetType::Audio;
     if (ext == ".scene") return AssetType::Scene;
-    if (ext == ".cs") return AssetType::Script;
+    if (ext == ".cs" || ext == ".hpp" || ext == ".cpp") return AssetType::Script;
     if (ext == ".tilemap") return AssetType::Tilemap;
     if (ext == ".anim") return AssetType::Animation;
+    if (ext == ".prefab") return AssetType::Prefab;
 
     return AssetType::Unknown;
 }
@@ -69,13 +70,24 @@ AssetType AssetManager::DeduceAssetType(const std::filesystem::path& path) {
 void AssetManager::RefreshRegistry() {
     if (m_projectRoot.empty() || !std::filesystem::exists(m_projectRoot)) return;
 
+    // Prune entries whose backing files no longer exist on disk
+    for (auto it = m_registry.begin(); it != m_registry.end(); ) {
+        if (!std::filesystem::exists(m_projectRoot / it->second.relativePath)) {
+            m_pathToId.erase(it->second.relativePath);
+            it = m_registry.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
     for (const auto& entry : std::filesystem::recursive_directory_iterator(m_projectRoot)) {
         if (!entry.is_regular_file()) continue;
 
         auto relPath = std::filesystem::relative(entry.path(), m_projectRoot).generic_string();
         if (relPath.rfind(".akira", 0) == 0) continue; // Skip internal metadata folder
 
-        if (m_pathToId.find(relPath) == m_pathToId.end()) {
+        auto existing = m_pathToId.find(relPath);
+        if (existing == m_pathToId.end()) {
             // New asset discovered!
             UUID newId;
             AssetMetadata meta;
@@ -86,6 +98,12 @@ void AssetManager::RefreshRegistry() {
 
             m_registry[newId] = meta;
             m_pathToId[relPath] = newId;
+        } else {
+            auto metaIt = m_registry.find(existing->second);
+            if (metaIt != m_registry.end()) {
+                metaIt->second.type = DeduceAssetType(entry.path());
+                metaIt->second.fileSizeBytes = entry.file_size();
+            }
         }
     }
 }

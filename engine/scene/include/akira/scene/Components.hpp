@@ -30,7 +30,11 @@ struct TransformComponent {
         : position(in_pos), rotation(in_rot), scale(in_scale) {}
 
     [[nodiscard]] core::Mat4 GetTransform() const {
-        // Translation * Scale
+        if (rotation != 0.0f) {
+            return core::Mat4::Translation(position.x, position.y) *
+                   core::Mat4::RotationZ(rotation) *
+                   core::Mat4::Scale(scale.x, scale.y);
+        }
         return core::Mat4::Translation(position.x, position.y) * core::Mat4::Scale(scale.x, scale.y);
     }
 };

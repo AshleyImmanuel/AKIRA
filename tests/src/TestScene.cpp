@@ -25,17 +25,25 @@ int main() {
 
     auto& pt = player.GetComponent<TransformComponent>();
     pt.position = {128.0f, 256.0f};
+    pt.rotation = 45.0f;
     pt.scale = {32.0f, 32.0f};
 
     player.AddComponent<SpriteRendererComponent>(core::Color4::Green(), "textures/hero.png", 1);
     player.AddComponent<Rigidbody2DComponent>(RigidbodyType::Dynamic);
-    player.AddComponent<BoxCollider2DComponent>(core::Vec2{32.0f, 32.0f});
+    auto& pbc = player.AddComponent<BoxCollider2DComponent>(core::Vec2{32.0f, 32.0f});
+    pbc.offset = {4.0f, -2.0f};
+    auto& psc = player.AddComponent<ScriptComponent>("PlayerController");
+    psc.enabled = false;
 
     Entity ground = scene->CreateEntity("GroundPlatform");
     ground.GetComponent<TransformComponent>().position = {0.0f, -100.0f};
     ground.AddComponent<Rigidbody2DComponent>(RigidbodyType::Static);
 
-    Expect(scene->GetEntityCount() == 2, "Scene should contain 2 entities");
+    Entity cam = scene->CreateEntity("MainCamera");
+    auto& camComp = cam.AddComponent<Camera2DComponent>(1.5f, true);
+    camComp.clearColor = {0.15f, 0.25f, 0.35f, 1.0f};
+
+    Expect(scene->GetEntityCount() == 3, "Scene should contain 3 entities");
 
     // 2. Serialize to JSON string
     SceneSerializer serializer(scene);
@@ -49,17 +57,35 @@ int main() {
     SceneSerializer deserializer(loadedScene);
     bool ok = deserializer.DeserializeFromString(jsonStr);
     Expect(ok, "Deserialization should succeed");
-    Expect(loadedScene->GetEntityCount() == 2, "Loaded scene should contain 2 entities");
+    Expect(loadedScene->GetEntityCount() == 3, "Loaded scene should contain 3 entities");
 
     Entity loadedPlayer = loadedScene->FindEntityByTag("HeroPlayer");
     Expect(loadedPlayer.IsValid(), "Loaded player entity must exist");
     Expect(loadedPlayer.HasComponent<SpriteRendererComponent>(), "Loaded player must have SpriteRendererComponent");
     Expect(loadedPlayer.HasComponent<Rigidbody2DComponent>(), "Loaded player must have Rigidbody2DComponent");
     Expect(loadedPlayer.HasComponent<BoxCollider2DComponent>(), "Loaded player must have BoxCollider2DComponent");
+    Expect(loadedPlayer.HasComponent<ScriptComponent>(), "Loaded player must have ScriptComponent");
 
     const auto& loadedPt = loadedPlayer.GetComponent<TransformComponent>();
     Expect(std::abs(loadedPt.position.x - 128.0f) < 0.001f, "Loaded X position mismatch");
     Expect(std::abs(loadedPt.position.y - 256.0f) < 0.001f, "Loaded Y position mismatch");
+    Expect(std::abs(loadedPt.rotation - 45.0f) < 0.001f, "Loaded rotation mismatch");
+
+    const auto& loadedBc = loadedPlayer.GetComponent<BoxCollider2DComponent>();
+    Expect(std::abs(loadedBc.offset.x - 4.0f) < 0.001f && std::abs(loadedBc.offset.y + 2.0f) < 0.001f,
+           "Loaded BoxCollider2D offset mismatch");
+
+    const auto& loadedSc = loadedPlayer.GetComponent<ScriptComponent>();
+    Expect(loadedSc.className == "PlayerController" && !loadedSc.enabled,
+           "Loaded Script enabled flag mismatch");
+
+    Entity loadedCam = loadedScene->FindEntityByTag("MainCamera");
+    Expect(loadedCam.IsValid() && loadedCam.HasComponent<Camera2DComponent>(), "Loaded camera must exist");
+    const auto& loadedCamComp = loadedCam.GetComponent<Camera2DComponent>();
+    Expect(std::abs(loadedCamComp.clearColor.r - 0.15f) < 0.001f &&
+           std::abs(loadedCamComp.clearColor.g - 0.25f) < 0.001f &&
+           std::abs(loadedCamComp.clearColor.b - 0.35f) < 0.001f,
+           "Loaded Camera2D clearColor mismatch");
 
     core::Logger::Info("All AkiraScene & Serialization unit tests PASSED.");
     return 0;

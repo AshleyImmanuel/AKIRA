@@ -5,6 +5,8 @@
 #include "akira/scene/Scene.hpp"
 #include <vector>
 #include <functional>
+#include <set>
+#include <utility>
 
 namespace akira::physics {
 
@@ -27,9 +29,12 @@ public:
     [[nodiscard]] const core::Vec2& GetGravity() const { return m_gravity; }
 
     void Step(scene::Scene& scene, float deltaTime);
+    void ResetState();
 
     void SetOnCollisionEnter(CollisionCallback cb) { m_onCollisionEnter = std::move(cb); }
+    void SetOnCollisionExit(CollisionCallback cb) { m_onCollisionExit = std::move(cb); }
     void SetOnTriggerEnter(CollisionCallback cb) { m_onTriggerEnter = std::move(cb); }
+    void SetOnTriggerExit(CollisionCallback cb) { m_onTriggerExit = std::move(cb); }
 
     [[nodiscard]] size_t GetActiveBodyCount() const { return m_activeBodyCount; }
 
@@ -52,7 +57,11 @@ private:
     core::Vec2 m_gravity{0.0f, -980.0f}; // 980 pixels/s^2 (~9.8 m/s^2 at 100px/m)
     size_t m_activeBodyCount{0};
     CollisionCallback m_onCollisionEnter;
+    CollisionCallback m_onCollisionExit;
     CollisionCallback m_onTriggerEnter;
+    CollisionCallback m_onTriggerExit;
+    std::set<std::pair<uint64_t, uint64_t>> m_activeCollisions;
+    std::set<std::pair<uint64_t, uint64_t>> m_activeTriggers;
 };
 
 } // namespace akira::physics

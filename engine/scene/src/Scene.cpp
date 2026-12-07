@@ -91,6 +91,7 @@ void Scene::OnRender(renderer::SpriteRenderer& renderer) {
     // Collect and sort visible sprites by sorting layer
     struct RenderItem {
         core::Vec2 position;
+        float rotation;
         core::Vec2 size;
         core::Color4 color;
         std::string textureAssetId;
@@ -108,6 +109,7 @@ void Scene::OnRender(renderer::SpriteRenderer& renderer) {
         if (record.spriteRenderer) {
             renderQueue.push_back({
                 record.transform.position,
+                record.transform.rotation,
                 record.transform.scale,
                 record.spriteRenderer->color,
                 record.spriteRenderer->textureAssetId,
@@ -121,7 +123,7 @@ void Scene::OnRender(renderer::SpriteRenderer& renderer) {
     });
 
     for (const auto& item : renderQueue) {
-        renderer.DrawQuad(item.position, item.size, item.color);
+        renderer.DrawQuad(item.position, item.size, item.color, item.rotation);
     }
 }
 

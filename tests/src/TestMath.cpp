@@ -1,6 +1,9 @@
 #include "akira/core/Math.hpp"
+#include "akira/core/AssetManager.hpp"
 #include "akira/core/Log.hpp"
 #include <iostream>
+#include <fstream>
+#include <filesystem>
 #include <cstdlib>
 
 using namespace akira::core;
@@ -36,6 +39,12 @@ void TestMatrixProjection() {
     Expect(trans.elements[12] == 10.0f, "Translation x failed");
     Expect(trans.elements[13] == 20.0f, "Translation y failed");
 
+    Mat4 rot90 = Mat4::RotationZ(90.0f);
+    Expect(std::abs(rot90.elements[0]) < 0.0001f, "RotationZ(90) cos failed");
+    Expect(std::abs(rot90.elements[1] - 1.0f) < 0.0001f, "RotationZ(90) sin failed");
+    Expect(std::abs(rot90.elements[4] + 1.0f) < 0.0001f, "RotationZ(90) -sin failed");
+    Expect(std::abs(rot90.elements[5]) < 0.0001f, "RotationZ(90) cos failed");
+
     Logger::Info("TestMatrixProjection passed.");
 }
 
@@ -49,11 +58,45 @@ void TestColor() {
     Logger::Info("TestColor passed.");
 }
 
+void TestAssetManager() {
+    Expect(AssetManager::DeduceAssetType("hero.bmp") == AssetType::Texture, "BMP must deduce Texture");
+    Expect(AssetManager::DeduceAssetType("PlayerController.hpp") == AssetType::Script, "HPP must deduce Script");
+    Expect(AssetManager::DeduceAssetType("Coin.prefab") == AssetType::Prefab, "Prefab must deduce Prefab");
+
+    std::filesystem::path tempProj = "tests_asset_temp";
+    std::filesystem::remove_all(tempProj);
+
+    AssetManager mgr;
+    Expect(mgr.SetProjectRoot(tempProj), "SetProjectRoot should succeed");
+    Expect(mgr.CreateProjectStructure(), "CreateProjectStructure should succeed");
+
+    std::filesystem::path spritePath = tempProj / "Assets" / "hero.bmp";
+    {
+        std::ofstream f(spritePath, std::ios::binary);
+        f << "BM";
+    }
+    mgr.RefreshRegistry();
+    UUID id = mgr.GetAssetID("Assets/hero.bmp");
+    Expect(id != UUID::Empty, "AssetManager should register newly added asset");
+    Expect(mgr.SaveManifest(), "SaveManifest should succeed");
+
+    AssetManager reloaded(tempProj);
+    Expect(reloaded.GetAssetID("Assets/hero.bmp") == id, "Reloaded manifest must preserve UUID");
+
+    std::filesystem::remove(spritePath);
+    reloaded.RefreshRegistry();
+    Expect(reloaded.GetAssetID("Assets/hero.bmp") == UUID::Empty, "RefreshRegistry should prune deleted assets");
+
+    std::filesystem::remove_all(tempProj);
+    Logger::Info("TestAssetManager passed.");
+}
+
 int main() {
     Logger::Info("Running AkiraCore Unit Tests...");
     TestVectorMath();
     TestMatrixProjection();
     TestColor();
+    TestAssetManager();
     Logger::Info("All AkiraCore unit tests PASSED.");
     return 0;
 }

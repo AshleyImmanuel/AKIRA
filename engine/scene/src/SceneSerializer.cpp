@@ -147,6 +147,14 @@ bool SceneSerializer::DeserializeFromString(std::string_view jsonString) {
                 auto& cc = entity.AddComponent<Camera2DComponent>();
                 cc.zoom = c.value("zoom", 1.0f);
                 cc.isPrimary = c.value("is_primary", true);
+                if (c.contains("clear_color") && c["clear_color"].is_array() && c["clear_color"].size() >= 4) {
+                    cc.clearColor = {
+                        c["clear_color"][0].get<float>(),
+                        c["clear_color"][1].get<float>(),
+                        c["clear_color"][2].get<float>(),
+                        c["clear_color"][3].get<float>()
+                    };
+                }
             }
 
             if (eJson.contains("rigidbody_2d")) {

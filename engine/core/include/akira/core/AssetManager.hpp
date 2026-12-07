@@ -16,7 +16,8 @@ enum class AssetType {
     Scene,
     Script,
     Tilemap,
-    Animation
+    Animation,
+    Prefab
 };
 
 struct AssetMetadata {

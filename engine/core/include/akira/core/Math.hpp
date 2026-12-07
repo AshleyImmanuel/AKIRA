@@ -92,6 +92,20 @@ struct Mat4 {
         return result;
     }
 
+    static Mat4 RotationZ(float degrees) {
+        constexpr float degToRad = 3.14159265358979323846f / 180.0f;
+        float rad = degrees * degToRad;
+        float c = std::cos(rad);
+        float s = std::sin(rad);
+
+        Mat4 result = Identity();
+        result.elements[0] = c;
+        result.elements[1] = s;
+        result.elements[4] = -s;
+        result.elements[5] = c;
+        return result;
+    }
+
     Mat4 operator*(const Mat4& other) const {
         Mat4 result{};
         for (int c = 0; c < 4; ++c) {

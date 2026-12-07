@@ -22,7 +22,10 @@ int main() {
     original.GetComponent<scene::TransformComponent>().scale = {16.0f, 16.0f};
     original.AddComponent<scene::SpriteRendererComponent>(core::Color4{1.0f, 0.85f, 0.0f, 1.0f});
     auto& bc = original.AddComponent<scene::BoxCollider2DComponent>(core::Vec2{16.0f, 16.0f});
+    bc.offset = {2.0f, -3.0f};
     bc.isTrigger = true;
+    auto& sc = original.AddComponent<scene::ScriptComponent>("CoinSpin");
+    sc.enabled = false;
 
     std::filesystem::path prefabFile = "tests_temp_prefabs/Coin.prefab";
     bool saveOk = scene::Prefab::SavePrefab(original, prefabFile);
@@ -37,6 +40,12 @@ int main() {
     Expect(clone.GetUUID() != original.GetUUID(), "Clone must receive its own distinct UUID");
     Expect(clone.HasComponent<scene::SpriteRendererComponent>(), "Clone should have SpriteRendererComponent");
     Expect(clone.HasComponent<scene::BoxCollider2DComponent>(), "Clone should have BoxCollider2DComponent");
+    Expect(clone.HasComponent<scene::ScriptComponent>(), "Clone should have ScriptComponent");
+
+    const auto& cBc = clone.GetComponent<scene::BoxCollider2DComponent>();
+    Expect(cBc.offset.x == 2.0f && cBc.offset.y == -3.0f, "Clone BoxCollider2D offset should match");
+    const auto& cSc = clone.GetComponent<scene::ScriptComponent>();
+    Expect(cSc.className == "CoinSpin" && !cSc.enabled, "Clone script enabled flag should match");
 
     const auto& cTc = clone.GetComponent<scene::TransformComponent>();
     Expect(cTc.position.x == 50.0f && cTc.position.y == 75.0f, "Clone position should match");

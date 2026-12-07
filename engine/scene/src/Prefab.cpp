@@ -34,6 +34,15 @@ bool Prefab::SavePrefab(Entity entity, const std::filesystem::path& filePath) {
         };
     }
 
+    if (entity.HasComponent<Camera2DComponent>()) {
+        const auto& cc = entity.GetComponent<Camera2DComponent>();
+        root["camera_2d"] = {
+            {"zoom", cc.zoom},
+            {"is_primary", cc.isPrimary},
+            {"clear_color", {cc.clearColor.r, cc.clearColor.g, cc.clearColor.b, cc.clearColor.a}}
+        };
+    }
+
     if (entity.HasComponent<Rigidbody2DComponent>()) {
         const auto& rc = entity.GetComponent<Rigidbody2DComponent>();
         root["rigidbody_2d"] = {
@@ -118,6 +127,21 @@ Entity Prefab::InstantiateFromString(Scene& scene, std::string_view jsonString) 
             sc.sortingLayer = s.value("sorting_layer", 0);
         }
 
+        if (root.contains("camera_2d")) {
+            const auto& c = root["camera_2d"];
+            auto& cc = entity.AddComponent<Camera2DComponent>();
+            cc.zoom = c.value("zoom", 1.0f);
+            cc.isPrimary = c.value("is_primary", true);
+            if (c.contains("clear_color") && c["clear_color"].is_array() && c["clear_color"].size() >= 4) {
+                cc.clearColor = {
+                    c["clear_color"][0].get<float>(),
+                    c["clear_color"][1].get<float>(),
+                    c["clear_color"][2].get<float>(),
+                    c["clear_color"][3].get<float>()
+                };
+            }
+        }
+
         if (root.contains("rigidbody_2d")) {
             const auto& r = root["rigidbody_2d"];
             auto& rc = entity.AddComponent<Rigidbody2DComponent>();
@@ -133,6 +157,9 @@ Entity Prefab::InstantiateFromString(Scene& scene, std::string_view jsonString) 
             if (b.contains("size") && b["size"].is_array() && b["size"].size() >= 2) {
                 bc.size = {b["size"][0].get<float>(), b["size"][1].get<float>()};
             }
+            if (b.contains("offset") && b["offset"].is_array() && b["offset"].size() >= 2) {
+                bc.offset = {b["offset"][0].get<float>(), b["offset"][1].get<float>()};
+            }
             bc.density = b.value("density", 1.0f);
             bc.friction = b.value("friction", 0.2f);
             bc.restitution = b.value("restitution", 0.0f);
@@ -141,7 +168,8 @@ Entity Prefab::InstantiateFromString(Scene& scene, std::string_view jsonString) 
 
         if (root.contains("script")) {
             const auto& sc = root["script"];
-            entity.AddComponent<ScriptComponent>(sc.value("class_name", ""));
+            auto& comp = entity.AddComponent<ScriptComponent>(sc.value("class_name", ""));
+            comp.enabled = sc.value("enabled", true);
         }
 
         core::Logger::Info("Instantiated prefab entity '{}' (UUID: {})", tag, entity.GetUUID().ToString());

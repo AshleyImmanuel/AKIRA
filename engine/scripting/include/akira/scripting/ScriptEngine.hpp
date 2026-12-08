@@ -37,7 +37,7 @@ class ScriptInstance {
 public:
     virtual ~ScriptInstance() = default;
     virtual void OnCreate() {}
-    virtual void OnUpdate(float deltaTime) {}
+    virtual void OnUpdate(float /*deltaTime*/) {}
     virtual void OnDestroy() {}
 
     void SetEntity(scene::Entity entity) { m_entity = entity; }

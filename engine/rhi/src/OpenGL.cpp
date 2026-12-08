@@ -215,6 +215,7 @@ bool LoadOpenGLFunctions() {
 }
 
 void DestroyOpenGLContext(HDC hdc, HGLRC context) {
+    (void)hdc;
     if (context) {
         wglMakeCurrent(nullptr, nullptr);
         wglDeleteContext(context);

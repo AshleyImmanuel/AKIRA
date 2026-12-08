@@ -1,7 +1,9 @@
 #include "akira/audio/AudioEngine.hpp"
 #include "akira/core/Log.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #if defined(_WIN32)

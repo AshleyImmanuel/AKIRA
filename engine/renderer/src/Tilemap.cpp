@@ -1,5 +1,7 @@
 #include "akira/renderer/Tilemap.hpp"
 
+#include <algorithm>
+
 namespace akira::renderer {
 
 Tilemap::Tilemap(uint32_t width, uint32_t height, float tileSize)

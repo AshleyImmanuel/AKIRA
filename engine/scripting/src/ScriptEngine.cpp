@@ -175,6 +175,7 @@ void ScriptEngine::OnSceneUpdate(scene::Scene& scene, float deltaTime) {
 }
 
 void ScriptEngine::OnSceneStop(scene::Scene& scene) {
+    (void)scene;
     for (auto& [id, instance] : s_instances) {
         if (instance) {
             instance->OnDestroy();

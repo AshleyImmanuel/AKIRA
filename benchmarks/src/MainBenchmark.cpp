@@ -8,6 +8,8 @@
 #include "akira/rhi/Texture.hpp"
 #include "akira/renderer/SpriteRenderer.hpp"
 
+#include <chrono>
+#include <filesystem>
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -23,7 +25,7 @@ struct BenchmarkSprite {
     core::Color4 color;
 };
 
-int main(int argc, char* argv[]) {
+int main() {
     core::Logger::Info("=================================================");
     core::Logger::Info("AKIRA Engine — Standardized Performance Benchmark");
     core::Logger::Info("Standard: PERFORMANCE_AND_LIGHTWEIGHTNESS.md");
